@@ -6,10 +6,42 @@
 <section class="history-page">
     <div class="history-header">
         <h1 class="history-title">Your Analysis History</h1>
-        <p class="history-subtitle">Saved ATS scores from your previous resume analyses.</p>
+        <p class="history-subtitle">Saved ATS scores and progression trends from your previous resume analyses.</p>
     </div>
 
     {% if analyses %}
+    {% if history_stats %}
+    <div class="history-stats-grid">
+        <div class="history-stat-card">
+            <div class="history-stat-card__label">Total Analyses</div>
+            <div class="history-stat-card__value">{{ history_stats.total }}</div>
+        </div>
+        <div class="history-stat-card">
+            <div class="history-stat-card__label">Average ATS Score</div>
+            <div class="history-stat-card__value">{{ history_stats.avg_score }}/100</div>
+        </div>
+        <div class="history-stat-card">
+            <div class="history-stat-card__label">Best ATS Score</div>
+            <div class="history-stat-card__value" style="color: var(--green);">{{ history_stats.best_score }}/100</div>
+        </div>
+        <div class="history-stat-card">
+            <div class="history-stat-card__label">Latest Job Match</div>
+            <div class="history-stat-card__value" style="color: var(--accent-2);">
+                {% if history_stats.latest_match is not none %}{{ history_stats.latest_match }}%{% else %}-{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if analyses|length >= 2 %}
+    <div class="history-chart-card">
+        <h3 class="chart-card__title">ATS Score Progression</h3>
+        <div style="position: relative; height: 220px; width: 100%;">
+            <canvas id="historyTrendChart"></canvas>
+        </div>
+    </div>
+    {% endif %}
+
     <div class="history-table-wrap">
         <table class="history-table">
             <thead>
@@ -50,5 +82,51 @@
     </div>
     {% endif %}
 </section>
+
+{% if analyses and analyses|length >= 2 %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var canvas = document.getElementById("historyTrendChart");
+    if (!canvas) return;
+    var labels = [
+        {% for item in analyses|reverse %}
+        "{{ item.created_at_display }}",
+        {% endfor %}
+    ];
+    var scores = [
+        {% for item in analyses|reverse %}
+        {{ item.score or 0 }},
+        {% endfor %}
+    ];
+    var accent2 = getComputedStyle(document.documentElement).getPropertyValue("--accent-2").trim() || "#06b6d4";
+    new Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: {
+            labels: labels,
+            datasets: [{
+                label: "ATS Score",
+                data: scores,
+                borderColor: accent2,
+                backgroundColor: "rgba(6, 182, 212, 0.14)",
+                borderWidth: 2.5,
+                tension: 0.32,
+                fill: true,
+                pointRadius: 4,
+                pointBackgroundColor: accent2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { min: 0, max: 100, grid: { color: "rgba(255,255,255,0.06)" }, ticks: { color: "#94a3b8" } },
+                x: { grid: { display: false }, ticks: { color: "#94a3b8", maxRotation: 0 } }
+            },
+            plugins: { legend: { display: false } }
+        }
+    });
+});
+</script>
+{% endif %}
 
 {% endblock %}

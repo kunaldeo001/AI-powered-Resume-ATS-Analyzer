@@ -73,12 +73,20 @@
               enctype="multipart/form-data">
 
             <div class="form-group">
-                <label class="form-label">
-                    Upload Resume
-                    <span class="form-label__hint">
-                        PDF · DOCX · TXT &nbsp;·&nbsp; max 5MB
-                    </span>
-                </label>
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.45rem;">
+                    <label class="form-label" style="margin-bottom: 0;">
+                        Resume Input
+                        <span class="form-label__hint" style="margin-left: 0.5rem;">
+                            PDF · DOCX · TXT (max 5MB) or Paste Text
+                        </span>
+                    </label>
+                    <div class="input-mode-tabs" role="tablist" aria-label="Resume input method">
+                        <button type="button" class="input-mode-btn input-mode-btn--active" id="modeUploadBtn">Upload File</button>
+                        <button type="button" class="input-mode-btn" id="modePasteBtn">Paste Text</button>
+                    </div>
+                </div>
+
+                <div id="fileDropPanel">
                 <label class="file-drop" id="fileDropZone">
                     <input type="file" name="resume"
                            id="resumeFile"
@@ -132,6 +140,16 @@
                         </div>
                     </div>
                 </label>
+                </div>
+
+                <div id="pasteTextPanel" style="display: none;">
+                    <textarea name="resume_text" id="resumeTextInput" class="textarea" rows="8"
+                        placeholder="Paste your full resume text here (contact info, summary, skills, experience, education)..."></textarea>
+                    <div class="jd-toolbar">
+                        <span class="jd-presets__label">No file needed — instant text analysis</span>
+                        <span class="jd-counter" id="resumeTextCounter">0 words · 0 chars</span>
+                    </div>
+                </div>
             </div>
 
             <div class="form-group">
@@ -246,8 +264,37 @@
 const resumeInput = document.getElementById('resumeFile');
 const dropZone = document.getElementById('fileDropZone');
 const dropContent = document.getElementById('fileDropContent');
+const fileDropPanel = document.getElementById('fileDropPanel');
+const pasteTextPanel = document.getElementById('pasteTextPanel');
+const modeUploadBtn = document.getElementById('modeUploadBtn');
+const modePasteBtn = document.getElementById('modePasteBtn');
+const resumeTextInput = document.getElementById('resumeTextInput');
+const resumeTextCounter = document.getElementById('resumeTextCounter');
 const jobDescEl = document.getElementById('jobDesc');
 const jdCounterEl = document.getElementById('jdCounter');
+
+modeUploadBtn.addEventListener('click', function() {
+    modeUploadBtn.classList.add('input-mode-btn--active');
+    modePasteBtn.classList.remove('input-mode-btn--active');
+    fileDropPanel.style.display = 'block';
+    pasteTextPanel.style.display = 'none';
+    resumeInput.required = true;
+});
+
+modePasteBtn.addEventListener('click', function() {
+    modePasteBtn.classList.add('input-mode-btn--active');
+    modeUploadBtn.classList.remove('input-mode-btn--active');
+    fileDropPanel.style.display = 'none';
+    pasteTextPanel.style.display = 'block';
+    resumeInput.required = false;
+    resumeInput.value = '';
+});
+
+resumeTextInput.addEventListener('input', function() {
+    var val = this.value.trim();
+    var words = val ? val.split(/\s+/).length : 0;
+    resumeTextCounter.textContent = words + ' words · ' + this.value.length + ' chars';
+});
 
 function renderSelectedFile(file) {
     if (!file) return;

@@ -9,6 +9,7 @@
         <h1 class="result-header__title">Analysis Complete</h1>
     </div>
     <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+        <button id="rescoreBtn" class="btn btn--secondary" title="Recalculate ATS score after edits or rewrites">Recalculate Score</button>
         <button id="downloadPdfBtn" class="btn btn--primary" style="display: none;">Download ATS PDF</button>
         <button id="editToggleBtn" class="btn btn--outline" onclick="toggleEditMode()" style="display: none;">Edit</button>
         <button id="exportJsonBtn" class="btn btn--outline" title="Export full analysis as JSON">Export JSON</button>
@@ -29,6 +30,9 @@
         {% if not job_match %}
         <span class="tab__badge">-</span>
         {% endif %}
+    </button>
+    <button class="tab" data-tab="interview">
+        Interview Prep ✨
     </button>
     <button class="tab" data-tab="feedback">
         Feedback & Tips
@@ -175,6 +179,76 @@
             </div>
         </div>
 
+    </div>
+    {% endif %}
+
+    <!-- ── Quantified Impact & Action Verbs Audit ──────── -->
+    {% if impact_result %}
+    <div class="analysis-section">
+        <h2 class="section-title">Impact &amp; Metrics Audit</h2>
+
+        <div class="metrics-grid">
+            <div class="metric-card">
+                <div class="metric-card__label">Impact Score</div>
+                <div class="metric-card__value {% if impact_result.impact_score >= 75 %}text-green{% elif impact_result.impact_score >= 45 %}text-accent{% else %}text-amber{% endif %}" id="impactScoreVal">
+                    {{ impact_result.impact_score }}/100
+                </div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-card__label">Metrics Found</div>
+                <div class="metric-card__value" id="impactMetricsCount">{{ impact_result.metrics_count }}</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-card__label">Quantified Bullets</div>
+                <div class="metric-card__value">{{ impact_result.quantified_ratio }}%</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-card__label">Action Verbs Used</div>
+                <div class="metric-card__value">{{ impact_result.strong_verbs | length }}</div>
+            </div>
+        </div>
+
+        <div class="impact-details-grid">
+            <div class="card">
+                <h3 class="card-title card-title--green">Detected Quantified Metrics</h3>
+                {% if impact_result.metrics_found %}
+                <div class="pill-wrap">
+                    {% for m in impact_result.metrics_found %}
+                    <span class="pill pill--matched">{{ m }}</span>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="empty-msg">No numeric metrics detected yet. Add percentages, dollar figures, or scale numbers (e.g., "40% faster", "10k+ users").</p>
+                {% endif %}
+            </div>
+
+            <div class="card">
+                <h3 class="card-title">Strong Action Verbs Used</h3>
+                {% if impact_result.strong_verbs %}
+                <div class="pill-wrap">
+                    {% for v in impact_result.strong_verbs %}
+                    <span class="pill pill--skill">{{ v }}</span>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="empty-msg">Add strong verbs like Engineered, Built, Architected, Automated, Optimized.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if impact_result.weak_phrases %}
+        <div class="card" style="margin-top: 1rem;">
+            <h3 class="card-title" style="color: var(--amber);">Weak Phrases to Upgrade</h3>
+            <div class="weak-phrase-list">
+                {% for wp in impact_result.weak_phrases %}
+                <div class="weak-phrase-row">
+                    <span>Avoid: <span class="weak-phrase-row__bad">"{{ wp.phrase }}"</span></span>
+                    <span>Try instead → <span class="weak-phrase-row__good">{{ wp.suggestion }}</span></span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
     </div>
     {% endif %}
 
@@ -678,6 +752,29 @@
 
 </div>
 
+<div class="tab-panel" id="tab-interview">
+    <h2 class="section-title" style="margin-top: 0;">AI Interview Prep Studio</h2>
+    <div class="card" style="margin-bottom: 1.4rem;">
+        <p style="margin-bottom: 1rem; color: var(--text-muted); font-size: 0.92rem; line-height: 1.55;">
+            Generate tailored Technical, Project Deep-Dive, Behavioral, and Role Alignment interview questions customized from your resume skills, projects, and target job description.
+        </p>
+        <div class="interview-toolbar" style="margin-bottom: 0;">
+            <button id="generateInterviewBtn" class="btn btn--primary">
+                Generate Tailored Questions ✨
+            </button>
+            <div class="interview-filters" id="interviewFilters" style="display: none;">
+                <button type="button" class="interview-filter-btn interview-filter-btn--active" data-cat="All">All</button>
+                <button type="button" class="interview-filter-btn" data-cat="Technical">Technical</button>
+                <button type="button" class="interview-filter-btn" data-cat="Project Deep-Dive">Project Deep-Dive</button>
+                <button type="button" class="interview-filter-btn" data-cat="Behavioral">Behavioral</button>
+                <button type="button" class="interview-filter-btn" data-cat="Role Alignment">Role Alignment</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="interviewQuestionsGrid" class="interview-grid"></div>
+</div>
+
 <div class="tab-panel" id="tab-feedback">
     <!-- Formatting & Structure -->
     {% if formatting_result %}
@@ -1001,6 +1098,7 @@
             }
         };
         var radarInstance = new Chart(ctx.getContext('2d'), config);
+        window._radarChartInstance = radarInstance;
         window.addEventListener('themeChanged', function () {
             var nextHex = getComputedStyle(document.documentElement).getPropertyValue('--accent-2').trim() || '#06b6d4';
             var ds = radarInstance.data.datasets[0];
@@ -1012,6 +1110,210 @@
         });
     }
 });
+
+        // Shared DOM collector for PDF, Cover Letter, Rescore, and Interview Prep
+        function collectEditedProfile() {
+            const expCards = document.querySelectorAll('.timeline-card--blue');
+            const experience = Array.from(expCards).map(card => {
+                const title = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
+                const company = card.querySelector('.timeline-card__sub')?.textContent.trim() || '';
+                const duration = card.querySelector('.timeline-card__date')?.textContent.trim() || '';
+                const bullets = Array.from(card.querySelectorAll('.bullet-text')).map(b => b.textContent.trim());
+                return { title, company, duration, description: bullets };
+            });
+
+            const projCards = document.querySelectorAll('.timeline-card--green');
+            const projects = Array.from(projCards).map(card => {
+                const title = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
+                const bullets = Array.from(card.querySelectorAll('.bullet-text')).map(b => b.textContent.trim());
+                return { title, description: bullets };
+            });
+
+            const eduCards = document.querySelectorAll('.timeline-card--purple');
+            const education = Array.from(eduCards).map(card => {
+                const institution = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
+                const degree = card.querySelector('.timeline-card__sub')?.textContent.trim() || '';
+                const location = card.querySelector('.timeline-card__location')?.textContent.replace('Location:', '').trim() || '';
+                const year = card.querySelector('.timeline-card__date')?.textContent.trim() || '';
+                return { institution, degree, location, year };
+            });
+
+            const contactVals = document.querySelectorAll('.contact-card__value');
+            if (contactVals.length >= 5) {
+                resumeData.name = contactVals[0].textContent.trim();
+                resumeData.email = contactVals[1].textContent.trim();
+                resumeData.phone = contactVals[2].textContent.trim();
+                resumeData.linkedin = contactVals[3].textContent.trim();
+                resumeData.github = contactVals[4].textContent.trim();
+            }
+
+            const summaryEl = document.getElementById('summaryText');
+            if (summaryEl) {
+                resumeData.summary = summaryEl.textContent.trim();
+            }
+
+            const skillEls = document.querySelectorAll('#skillsPillWrap .pill--skill');
+            if (skillEls.length) {
+                resumeData.skills = Array.from(skillEls).map(el => el.textContent.trim()).filter(Boolean);
+            }
+
+            return {
+                ...resumeData,
+                experience: experience,
+                projects: projects,
+                education: education,
+                job_description: {{ job_description | default('') | tojson | safe }}
+            };
+        }
+
+        // Live ATS Re-score after inline edits or AI bullet rewrites
+        const rescoreBtn = document.getElementById('rescoreBtn');
+        if (rescoreBtn) {
+            rescoreBtn.addEventListener('click', async function () {
+                this.textContent = 'Recalculating...';
+                this.disabled = true;
+                try {
+                    const payload = collectEditedProfile();
+                    const response = await fetch('/api/rescore', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error || 'Failed to recalculate score');
+
+                    // Update score ring & band
+                    const ring = document.querySelector('.score-ring');
+                    const scoreNum = document.querySelector('.score-ring__number');
+                    const bandEl = document.querySelector('.score-card .score-band');
+                    if (ring) {
+                        ring.className = 'score-ring score-ring--' + data.score_class;
+                        ring.style.setProperty('--score-pct', data.score);
+                    }
+                    if (scoreNum) scoreNum.textContent = String(data.score);
+                    if (bandEl) {
+                        bandEl.className = 'score-band score-band--' + data.score_class;
+                        bandEl.textContent = data.score_band;
+                    }
+
+                    // Update breakdown bars & chart bars
+                    const entries = Object.entries(data.breakdown || {});
+                    document.querySelectorAll('.breakdown-row').forEach((row, idx) => {
+                        if (!entries[idx]) return;
+                        const [, vals] = entries[idx];
+                        const pct = vals.total ? Math.floor((vals.earned / vals.total) * 100) : 0;
+                        const fill = row.querySelector('.breakdown-row__fill');
+                        const scoreLabel = row.querySelector('.breakdown-row__score');
+                        if (fill) fill.style.width = pct + '%';
+                        if (scoreLabel) scoreLabel.textContent = vals.earned + '/' + vals.total;
+                    });
+                    document.querySelectorAll('.css-bar-row').forEach((row, idx) => {
+                        if (!entries[idx]) return;
+                        const [, vals] = entries[idx];
+                        const pct = vals.total ? Math.floor((vals.earned / vals.total) * 100) : 0;
+                        const fill = row.querySelector('.css-bar-fill');
+                        const valLabel = row.querySelector('.css-bar-value');
+                        if (fill) fill.style.width = pct + '%';
+                        if (valLabel) valLabel.textContent = vals.earned + '/' + vals.total;
+                    });
+
+                    // Update Radar Chart live
+                    if (window._radarChartInstance) {
+                        window._radarChartInstance.data.datasets[0].data = entries.map(([, v]) =>
+                            v.total ? Math.floor((v.earned * 100) / v.total) : 0
+                        );
+                        window._radarChartInstance.update();
+                    }
+
+                    // Update Impact score summary if present
+                    const impScoreEl = document.getElementById('impactScoreVal');
+                    const impCountEl = document.getElementById('impactMetricsCount');
+                    if (data.impact) {
+                        if (impScoreEl) impScoreEl.textContent = data.impact.impact_score + '/100';
+                        if (impCountEl) impCountEl.textContent = String(data.impact.metrics_count);
+                    }
+
+                    showToast('ATS Score updated: ' + data.score + '/100 (' + data.score_band + ')', 'success');
+                } catch (err) {
+                    showToast('Error recalculating: ' + err.message, 'error');
+                } finally {
+                    this.textContent = 'Recalculate Score';
+                    this.disabled = false;
+                }
+            });
+        }
+
+        // Interview Prep Questions Generator
+        const generateInterviewBtn = document.getElementById('generateInterviewBtn');
+        if (generateInterviewBtn) {
+            generateInterviewBtn.addEventListener('click', async function () {
+                this.textContent = 'Generating Questions... ✨';
+                this.disabled = true;
+                try {
+                    const payload = collectEditedProfile();
+                    const response = await fetch('/api/interview-questions', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error || 'Failed to generate questions');
+
+                    const grid = document.getElementById('interviewQuestionsGrid');
+                    const filters = document.getElementById('interviewFilters');
+                    grid.innerHTML = '';
+
+                    (data.questions || []).forEach((item, idx) => {
+                        const card = document.createElement('div');
+                        card.className = 'interview-card';
+                        card.dataset.category = item.category || 'Technical';
+
+                        const header = document.createElement('div');
+                        header.className = 'interview-card__header';
+                        const badge = document.createElement('span');
+                        badge.className = 'interview-category-pill';
+                        badge.textContent = item.category || 'Technical';
+                        const num = document.createElement('span');
+                        num.style.cssText = 'font-size: 0.75rem; color: var(--text-faint); font-weight: 600;';
+                        num.textContent = 'Q' + (idx + 1);
+                        header.appendChild(badge);
+                        header.appendChild(num);
+
+                        const qEl = document.createElement('div');
+                        qEl.className = 'interview-card__q';
+                        qEl.textContent = item.question;
+
+                        const tipEl = document.createElement('div');
+                        tipEl.className = 'interview-card__tip';
+                        tipEl.textContent = 'Answer Strategy: ' + (item.tip || 'Use concrete metrics and STAR structure.');
+
+                        card.appendChild(header);
+                        card.appendChild(qEl);
+                        card.appendChild(tipEl);
+                        grid.appendChild(card);
+                    });
+
+                    filters.style.display = 'flex';
+                    showToast('Generated ' + (data.questions || []).length + ' tailored interview questions!', 'success');
+                } catch (err) {
+                    showToast('Error: ' + err.message, 'error');
+                } finally {
+                    this.textContent = 'Regenerate Questions ✨';
+                    this.disabled = false;
+                }
+            });
+
+            document.querySelectorAll('.interview-filter-btn').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('.interview-filter-btn').forEach(b => b.classList.remove('interview-filter-btn--active'));
+                    this.classList.add('interview-filter-btn--active');
+                    const cat = this.dataset.cat;
+                    document.querySelectorAll('.interview-card').forEach(card => {
+                        card.style.display = (cat === 'All' || card.dataset.category === cat) ? 'block' : 'none';
+                    });
+                });
+            });
+        }
 
         // JSON data for PDF Generation
         let resumeData = {
@@ -1063,56 +1365,7 @@
             this.disabled = true;
 
             try {
-                // Scrape current experience bullets from DOM
-                const expCards = document.querySelectorAll('.timeline-card--blue');
-                const experience = Array.from(expCards).map(card => {
-                    const title = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
-                    const company = card.querySelector('.timeline-card__sub')?.textContent.trim() || '';
-                    const duration = card.querySelector('.timeline-card__date')?.textContent.trim() || '';
-                    const bullets = Array.from(card.querySelectorAll('.bullet-text')).map(b => b.textContent.trim());
-                    return { title, company, duration, description: bullets };
-                });
-
-                // Scrape current project bullets from DOM
-                const projCards = document.querySelectorAll('.timeline-card--green');
-                const projects = Array.from(projCards).map(card => {
-                    const title = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
-                    const bullets = Array.from(card.querySelectorAll('.bullet-text')).map(b => b.textContent.trim());
-                    return { title, description: bullets };
-                });
-
-                // Scrape education from DOM
-                const eduCards = document.querySelectorAll('.timeline-card--purple');
-                const education = Array.from(eduCards).map(card => {
-                    const institution = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
-                    const degree = card.querySelector('.timeline-card__sub')?.textContent.trim() || '';
-                    const location = card.querySelector('.timeline-card__location')?.textContent.replace('Location:', '').trim() || '';
-                    const year = card.querySelector('.timeline-card__date')?.textContent.trim() || '';
-                    return { institution, degree, location, year };
-                });
-
-                // Sync contact info and skills back to resumeData
-                const contactVals = document.querySelectorAll('.contact-card__value');
-                if (contactVals.length >= 5) {
-                    resumeData.name = contactVals[0].textContent.trim();
-                    resumeData.email = contactVals[1].textContent.trim();
-                    resumeData.phone = contactVals[2].textContent.trim();
-                    resumeData.linkedin = contactVals[3].textContent.trim();
-                    resumeData.github = contactVals[4].textContent.trim();
-                }
-
-                // Sync summary back
-                const summaryEl = document.getElementById('summaryText');
-                if (summaryEl) {
-                    resumeData.summary = summaryEl.textContent.trim();
-                }
-
-                const payload = {
-                    ...resumeData,
-                    experience: experience,
-                    projects: projects,
-                    education: education
-                };
+                const payload = collectEditedProfile();
 
                 const response = await fetch('/api/download-ats-pdf', {
                     method: 'POST',
@@ -1212,49 +1465,7 @@
                 this.disabled = true;
 
                 try {
-                    // Scrape current experience bullets from DOM
-                    const expCards = document.querySelectorAll('.timeline-card--blue');
-                    const experience = Array.from(expCards).map(card => {
-                        const title = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
-                        const company = card.querySelector('.timeline-card__sub')?.textContent.trim() || '';
-                        const duration = card.querySelector('.timeline-card__date')?.textContent.trim() || '';
-                        const bullets = Array.from(card.querySelectorAll('.bullet-text')).map(b => b.textContent.trim());
-                        return { title, company, duration, description: bullets };
-                    });
-
-                    // Scrape current project bullets from DOM
-                    const projCards = document.querySelectorAll('.timeline-card--green');
-                    const projects = Array.from(projCards).map(card => {
-                        const title = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
-                        const bullets = Array.from(card.querySelectorAll('.bullet-text')).map(b => b.textContent.trim());
-                        return { title, description: bullets };
-                    });
-
-                    // Scrape education from DOM
-                    const eduCards = document.querySelectorAll('.timeline-card--purple');
-                    const education = Array.from(eduCards).map(card => {
-                        const institution = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
-                        const degree = card.querySelector('.timeline-card__sub')?.textContent.trim() || '';
-                        const location = card.querySelector('.timeline-card__location')?.textContent.replace('Location:', '').trim() || '';
-                        const year = card.querySelector('.timeline-card__date')?.textContent.trim() || '';
-                        return { institution, degree, location, year };
-                    });
-
-                    // Sync summary back
-                    const summaryEl = document.getElementById('summaryText');
-                    if (summaryEl) {
-                        resumeData.summary = summaryEl.textContent.trim();
-                    }
-
-                    const jobDescriptionText = {{ job_description | default('') | tojson | safe }};
-                    
-                    const payload = {
-                        ...resumeData,
-                        experience: experience,
-                        projects: projects,
-                        education: education,
-                        job_description: jobDescriptionText
-                    };
+                    const payload = collectEditedProfile();
 
                     const response = await fetch('/api/generate-cover-letter', {
                         method: 'POST',
