@@ -1,0 +1,131 @@
+import importlib.util
+import os
+import sys
+import types
+import unittest
+
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
+
+def _load_module(module_name: str, rel_path: str):
+    """Load a module directly without triggering app/__init__.py side effects."""
+    full_path = os.path.join(ROOT_DIR, rel_path)
+    spec = importlib.util.spec_from_file_location(module_name, full_path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# Ensure package namespaces exist so submodule imports resolve cleanly even without dotenv
+for pkg, rel in [("app", "app"), ("app.utils", "app/utils"), ("app.services", "app/services")]:
+    if pkg not in sys.modules:
+        pkg_mod = types.ModuleType(pkg)
+        pkg_mod.__path__ = [os.path.join(ROOT_DIR, rel)]
+        sys.modules[pkg] = pkg_mod
+
+# Stub google.genai only when running in a minimal environment without google-genai installed
+if "google" not in sys.modules:
+    try:
+        import google.genai  # noqa: F401
+    except ImportError:
+        google_pkg = types.ModuleType("google")
+        genai_mod = types.ModuleType("google.genai")
+        genai_mod.Client = object
+        google_pkg.genai = genai_mod
+        sys.modules["google"] = google_pkg
+        sys.modules["google.genai"] = genai_mod
+
+helpers = _load_module("app.utils.helpers", "app/utils/helpers.py")
+impact_analyzer = _load_module("app.services.impact_analyzer", "app/services/impact_analyzer.py")
+ats_scorer = _load_module("app.services.ats_scorer", "app/services/ats_scorer.py")
+readability_scorer = _load_module("app.services.readability_scorer", "app/services/readability_scorer.py")
+formatting_scorer = _load_module("app.services.formatting_scorer", "app/services/formatting_scorer.py")
+industry_detector = _load_module("app.services.industry_detector", "app/services/industry_detector.py")
+interview_prep = _load_module("app.services.interview_prep", "app/services/interview_prep.py")
+
+
+SAMPLE_RESUME = """
+Kunal Deo
+dev.profile@example.com | +91 9876543210
+https://github.com/kunaldeo001 | https://linkedin.com/in/kunaldeo
+
+Summary
+Software Engineer with 3+ years of experience building Python, Flask, and AI microservices.
+
+Technical Skills
+Python, Flask, JavaScript, React, MongoDB, Redis, Docker, SQL, Git
+
+Work Experience
+Senior Software Engineer at CloudTech (Jan 2023 - Present)
+- Engineered REST APIs in Flask reducing response latency by 40% for 50k+ users.
+- Automated CI/CD deployment pipelines with Docker, saving 5 hours per week.
+- Led team of 4 developers to launch Redis caching and cut infrastructure costs by $20k.
+
+Education
+B.Tech in Computer Science, National Institute of Technology, 2022
+"""
+
+
+class TestCoreServices(unittest.TestCase):
+    def test_impact_analyzer_metrics_and_verbs(self):
+        result = impact_analyzer.analyze_impact(SAMPLE_RESUME)
+        self.assertGreaterEqual(result["impact_score"], 60)
+        self.assertGreaterEqual(result["metrics_count"], 3)
+        self.assertIn("40%", result["metrics_found"])
+        self.assertIn("Engineered", result["strong_verbs"])
+        self.assertEqual(result["bullet_count"], 3)
+        self.assertEqual(result["quantified_bullets"], 3)
+        self.assertEqual(result["quantified_ratio"], 100)
+
+    def test_impact_analyzer_weak_phrases(self):
+        weak_text = "- Responsible for backend APIs.\n- Worked on database migrations."
+        result = impact_analyzer.analyze_impact(weak_text)
+        phrases = [w["phrase"] for w in result["weak_phrases"]]
+        self.assertIn("responsible for", phrases)
+        self.assertIn("worked on", phrases)
+
+    def test_ats_scorer_high_quality_resume(self):
+        entities = {
+            "name": "Kunal Deo",
+            "email": "dev.profile@example.com",
+            "phone": "+91 9876543210",
+            "skills": ["Python", "Flask", "React", "MongoDB", "Redis", "Docker"],
+            "experience": [{"title": "Senior Software Engineer", "company": "CloudTech"}],
+            "education": [{"degree": "B.Tech", "institution": "NIT"}],
+        }
+        result = ats_scorer.calculate_ats_score(SAMPLE_RESUME, entities=entities)
+        self.assertGreaterEqual(result["score"], 65)
+        self.assertIn("contact_info", result["breakdown"])
+        self.assertEqual(result["breakdown"]["contact_info"], 20)
+        self.assertEqual(result["breakdown"]["skills_section"], 20)
+
+    def test_interview_prep_fallback_questions(self):
+        profile = {
+            "skills": ["Python", "Flask", "Docker"],
+            "projects": [{"title": "AI Resume Analyzer"}],
+            "experience": [{"title": "Software Engineer"}],
+        }
+        questions = interview_prep._fallback_questions(
+            profile, job_description="Looking for Python and Flask engineer"
+        )
+        self.assertEqual(len(questions), 6)
+        for q in questions:
+            self.assertIn("category", q)
+            self.assertIn("question", q)
+            self.assertIn("tip", q)
+            self.assertTrue(len(q["question"]) > 10)
+
+    def test_readability_formatting_and_industry(self):
+        readability = readability_scorer.score_readability(SAMPLE_RESUME)
+        formatting = formatting_scorer.score_formatting(SAMPLE_RESUME)
+        industry = industry_detector.detect_industry(SAMPLE_RESUME)
+        self.assertIn("score", readability)
+        self.assertIn("passes", formatting)
+        self.assertIn("primary", industry)
+
+
+if __name__ == "__main__":
+    unittest.main()
