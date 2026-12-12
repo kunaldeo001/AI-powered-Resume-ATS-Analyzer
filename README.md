@@ -28,7 +28,10 @@
   - Experience Section (`15`)
   - Action Verbs & Keywords (`20`)
   - Resume Length (`10`)
-- **Multi-Format Resume Parsing**: Supports `.pdf`, `.docx`, and `.txt` (up to `5 MB`) using a resilient `pdfplumber` → `pdfminer.six` → `PyPDF2` extraction chain.
+- **Multi-Format & Text Resume Input**: Supports `.pdf`, `.docx`, and `.txt` (up to `5 MB`) using a resilient `pdfplumber` → `pdfminer.six` → `PyPDF2` extraction chain, **or instant direct Paste Resume Text** mode.
+- **Quantified Impact & Action Verb Audit**: Detects numeric metrics (`%`, `$`/`₹`, `2x`/`10x`, scale counts), strong action verbs, quantified bullet percentage, and weak passive phrases with actionable replacement hints.
+- **Live ATS Re-Score Simulator**: Edit fields or rewrite bullets inline and click **Recalculate Score** (`POST /api/rescore`) to recompute the ATS score, breakdown bars, impact audit, and Radar Chart live.
+- **AI Interview Prep Studio**: Generates 6 tailored interview questions (`Technical`, `Project Deep-Dive`, `Behavioral`, `Role Alignment`) with answer strategies and category filters (`POST /api/interview-questions`).
 - **Advanced PDF Link Extraction**: Captures hidden hyperlink URIs (GitHub, LinkedIn) directly from PDF document annotations.
 - **Multi-Layer AI Entity & Experience Extraction**: Extracts contact info, professional summary, skills, education, work experience, projects, and certificates using **Google Gemini** with automatic **Hugging Face Llama-3** fallback and local regex/keyword heuristics.
 - **Job Description (JD) Benchmarking & Keyword Gap Analysis**:
@@ -51,9 +54,9 @@
 - **Cyber-Glass UI & Live Theme Switcher**:
   - Midnight Obsidian glassmorphic dark interface with **3 live color themes** (`Obsidian Violet-Cyan`, `Cyber Emerald-Teal`, `Solar Crimson-Amber`) persisted in `localStorage`
   - Drag-and-drop file upload with instant validation and non-blocking toast notifications
-- **User Accounts & History**:
+- **User Accounts & History Insights**:
   - Email/password authentication and **Google OAuth** sign-in backed by **MongoDB**
-  - Saved ATS score & job-match history for signed-in users
+  - Saved ATS score history with **Summary Stats** (Total, Average, Best, Latest Match) and a **Chart.js Score Progression** chart
 - **High Performance & Caching**:
   - **Redis caching** for AI responses and **ThreadPoolExecutor** parallel processing
 
@@ -175,6 +178,8 @@ graph TD
     │   ├── jd_review.py             # Job description review generator
     │   ├── bullet_rewriter.py       # AI bullet variation generator
     │   ├── cover_letter.py          # AI tailored cover letter generator
+    │   ├── impact_analyzer.py       # Quantified metrics & weak-phrase auditor
+    │   ├── interview_prep.py        # AI interview question generator
     │   └── pdf_generator.py         # Single-column ATS PDF generator
     ├── templates/
     │   ├── base.html                # Layout, theme switcher, toast & loading overlay
@@ -190,6 +195,8 @@ graph TD
         ├── __init__.py
         ├── cache.py                 # Redis caching helpers
         └── helpers.py               # File validation & skill/keyword cleanup
+└── tests/
+    └── test_core.py                 # Unit tests for ATS, impact, interview & formatting services
 ```
 
 ---
@@ -205,8 +212,18 @@ graph TD
 - `GET /history` — View saved ATS score history (requires sign in)
 - `POST /analyse` — Analyze resume (`resume` file + optional `job_description` text)
 - `POST /api/rewrite-bullet` — Generate AI variations for a resume bullet
+- `POST /api/rescore` — Recalculate ATS score and breakdown live from edited resume data
+- `POST /api/interview-questions` — Generate tailored interview questions and prep strategies
 - `POST /api/download-ats-pdf` — Generate and download a clean ATS-friendly PDF
 - `POST /api/generate-cover-letter` — Generate a tailored cover letter
+
+---
+
+## 🧪 Running Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ---
 
