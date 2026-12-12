@@ -1,19 +1,32 @@
 <div align="center">
-  <img src="banner.png" alt="ResumeInsight by Kunal Deo Banner" width="100%">
+  <img src="banner.png" alt="ResumeInsight — AI-Powered Resume & ATS Analyzer by Kunal Deo" width="100%">
 
-  <h1>ResumeInsight — AI-Powered ATS Resume Analyzer (V2)</h1>
-  <p><strong>Created &amp; Maintained by Kunal Deo</strong></p>
+  <h1>AI-Powered Resume &amp; ATS Analyzer (ResumeInsight)</h1>
+  <p><strong>Created &amp; Maintained by <a href="https://github.com/kunaldeo001">Kunal Deo</a></strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/Author-Kunal%20Deo-8b5cf6?style=for-the-badge" alt="Author: Kunal Deo"/>
+    <a href="https://github.com/kunaldeo001">
+      <img src="https://img.shields.io/badge/Author-Kunal%20Deo-8b5cf6?style=for-the-badge&logo=github&logoColor=white" alt="Author: Kunal Deo"/>
+    </a>
     <img src="https://img.shields.io/badge/Python-3.8%2B-06b6d4?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.8+"/>
     <img src="https://img.shields.io/badge/Flask-3.0%2B-10b981?style=for-the-badge&logo=flask&logoColor=white" alt="Flask"/>
     <img src="https://img.shields.io/badge/AI-Gemini%20%2B%20Llama%203-f59e0b?style=for-the-badge" alt="Gemini + Llama 3"/>
-    <img src="https://img.shields.io/badge/License-MIT-f43f5e?style=for-the-badge" alt="MIT License"/>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-f43f5e?style=for-the-badge" alt="MIT License"/>
+    </a>
   </p>
 
   <p>
-    An intelligent, full-stack Flask web application crafted by <strong>Kunal Deo</strong> that scores ATS readiness, extracts structured career entities, benchmarks resumes against target job descriptions, rewrites bullet points with AI, drafts tailored cover letters, and exports clean ATS-friendly PDFs.
+    A full-stack, AI-powered Flask web application crafted by <a href="https://github.com/kunaldeo001"><strong>Kunal Deo</strong></a> that evaluates ATS readiness, audits quantified resume impact, benchmarks resumes against job descriptions, generates tailored interview questions, rewrites bullet points with AI, drafts personalized cover letters, and exports clean ATS-friendly PDFs.
+  </p>
+
+  <p>
+    <a href="#-key-features">Features</a> •
+    <a href="#-ats-scoring-breakdown">Scoring</a> •
+    <a href="#-architecture-overview">Architecture</a> •
+    <a href="#-quick-setup">Setup</a> •
+    <a href="#-api--web-endpoints">API</a> •
+    <a href="#-running-tests">Tests</a>
   </p>
 </div>
 
@@ -21,109 +34,50 @@
 
 ## ✨ Key Features
 
-- **6-Part ATS Readiness Score (0–100)** with animated radial progress ring and detailed breakdown:
-  - Contact Information (`20`)
-  - Skills Section (`20`)
-  - Education Section (`15`)
-  - Experience Section (`15`)
-  - Action Verbs & Keywords (`20`)
-  - Resume Length (`10`)
-- **Multi-Format & Text Resume Input**: Supports `.pdf`, `.docx`, and `.txt` (up to `5 MB`) using a resilient `pdfplumber` → `pdfminer.six` → `PyPDF2` extraction chain, **or instant direct Paste Resume Text** mode.
-- **Quantified Impact & Action Verb Audit**: Detects numeric metrics (`%`, `$`/`₹`, `2x`/`10x`, scale counts), strong action verbs, quantified bullet percentage, and weak passive phrases with actionable replacement hints.
-- **Live ATS Re-Score Simulator**: Edit fields or rewrite bullets inline and click **Recalculate Score** (`POST /api/rescore`) to recompute the ATS score, breakdown bars, impact audit, and Radar Chart live.
-- **AI Interview Prep Studio**: Generates 6 tailored interview questions (`Technical`, `Project Deep-Dive`, `Behavioral`, `Role Alignment`) with answer strategies and category filters (`POST /api/interview-questions`).
-- **Advanced PDF Link Extraction**: Captures hidden hyperlink URIs (GitHub, LinkedIn) directly from PDF document annotations.
-- **Multi-Layer AI Entity & Experience Extraction**: Extracts contact info, professional summary, skills, education, work experience, projects, and certificates using **Google Gemini** with automatic **Hugging Face Llama-3** fallback and local regex/keyword heuristics.
-- **Job Description (JD) Benchmarking & Keyword Gap Analysis**:
+- **6-Part ATS Readiness Score (`0–100`)**: Animated conic progress ring, Radar Chart, and detailed category breakdown.
+- **Dual Input Mode (File Upload + Paste Text)**: Drag-and-drop `.pdf`, `.docx`, or `.txt` files (up to `5 MB`) via a resilient `pdfplumber` → `pdfminer.six` → `PyPDF2` extraction chain, or switch to **Paste Text** for instant analysis without a file.
+- **Quantified Impact & Action Verb Audit**: Measures numeric metrics (`%`, currency values, `2x`/`10x` multipliers, scale numbers), strong action verbs, quantified bullet ratio, and flags weak passive phrases (e.g., *"responsible for"*, *"worked on"*) with actionable upgrades.
+- **Live ATS Re-Score Simulator**: Edit contact details, summary, skills, or bullet points inline (or apply AI rewrites) and click **Recalculate Score** (`POST /api/rescore`) to refresh your ATS score, breakdown bars, impact audit, and Radar Chart in real time.
+- **AI Interview Prep Studio**: Generates 6 customized interview questions across **Technical**, **Project Deep-Dive**, **Behavioral**, and **Role Alignment** categories with answer strategies and live category filtering.
+- **Job Description Benchmarking & Keyword Gap Analysis**:
   - Match score, matched vs. missing skills, and role-specific ATS adjustment
-  - Categorized keyword gaps (`Technical Skills`, `Soft Skills`, `Tools & Platforms`, `Domain Knowledge`) with projected score gain
-  - Built-in sample JD quick-fill presets and live word/character counter
-- **Interactive Analytics & Visualizations**:
-  - Theme-aware **Chart.js Radar Chart** for category strengths
-  - Readability & scannability metrics (readability score, grade, average sentence length, active voice %)
-  - Industry & role detection with confidence scores
-  - Formatting audit with categorized issues and strengths
-- **AI Bullet Rewriting & Inline Editing**:
-  - 1-click **Rewrite ✨** variations for summary, experience, and project bullets
-  - Live inline **Edit** mode to refine extracted resume details directly in the dashboard
-  - Real-time skill search/filter and one-click clipboard copy
-- **ATS-Optimized Export & Cover Letter Studio**:
-  - Generate and download a clean, single-column **ATS-Optimized PDF** (`fpdf2`)
-  - Draft, copy, or download (`.txt`) a tailored **Cover Letter** powered by Gemini
-  - Export complete structured analysis reports as **JSON** or print cleanly
+  - Categorized keyword gaps (`Technical Skills`, `Soft Skills`, `Tools & Platforms`, `Domain Knowledge`) with projected score gains
+  - Quick-fill sample JD presets and live word/character counters
+- **AI Bullet Rewriter & Tailored Cover Letter Studio**:
+  - 1-click **Rewrite ✨** STAR-method variations for experience, project, and summary bullets
+  - Gemini-powered tailored cover letter generator with word/char counter, copy to clipboard, and `.txt` export
+- **ATS PDF & Structured Report Export**:
+  - Generate and download a clean single-column **ATS-Optimized PDF** (`fpdf2`)
+  - Export complete analysis results as **JSON** or print cleanly
 - **Cyber-Glass UI & Live Theme Switcher**:
-  - Midnight Obsidian glassmorphic dark interface with **3 live color themes** (`Obsidian Violet-Cyan`, `Cyber Emerald-Teal`, `Solar Crimson-Amber`) persisted in `localStorage`
-  - Drag-and-drop file upload with instant validation and non-blocking toast notifications
+  - Midnight Obsidian glassmorphic dark UI with **3 live color themes** (`Obsidian Violet-Cyan`, `Cyber Emerald-Teal`, `Solar Crimson-Amber`) persisted in `localStorage`
+  - Non-blocking toast notifications, interactive skill search/filter, and animated progress overlay
 - **User Accounts & History Insights**:
-  - Email/password authentication and **Google OAuth** sign-in backed by **MongoDB**
-  - Saved ATS score history with **Summary Stats** (Total, Average, Best, Latest Match) and a **Chart.js Score Progression** chart
-- **High Performance & Caching**:
-  - **Redis caching** for AI responses and **ThreadPoolExecutor** parallel processing
+  - Email/password authentication and **Google OAuth** backed by **MongoDB**
+  - Saved ATS history with summary KPI cards and a **Chart.js Score Progression** chart
+
+---
+
+## 📊 ATS Scoring Breakdown
+
+| Category | Max Points | What Is Evaluated |
+| :--- | :---: | :--- |
+| **Contact Information** | `20` | Full name, valid email address, and phone number |
+| **Skills Section** | `20` | Dedicated skills header and recognized technical/domain skills |
+| **Education Section** | `15` | Education header, degree keywords, and institution markers |
+| **Work Experience** | `15` | Experience section presence and extracted role/company entries |
+| **Action Verbs & Keywords** | `20` | Strong action verbs and high-signal domain terminology |
+| **Resume Length** | `10` | Optimal word count (`300–800` words) for ATS scannability |
+| **Total** | **`100`** | **Composite ATS Readiness Score** |
 
 ---
 
 ## 🛡️ Resilient AI Architecture & Performance
 
-1. **Multi-Layer AI Fallback**: Primary requests route to **Google Gemini**. On quota limits or errors, requests gracefully fall back to **Hugging Face Llama-3** via the Hugging Face Unified API Router, and finally to deterministic local Python heuristics.
-2. **Cold-Start Handling**: Exponential-backoff retry logic handles Hugging Face `503` model wake-ups automatically.
-3. **Concurrent Processing**: Entity extraction, work experience parsing, and job-matching pipelines execute in parallel.
-4. **Threaded Flask Server**: `threaded=True` ensures responsive concurrent request handling alongside an animated progress overlay.
-
----
-
-## 📋 Requirements
-
-- Python `3.8+`
-- `pip`
-- **Recommended**: `GEMINI_API_KEY` for primary AI extraction, bullet rewriting, JD review, and cover letters
-- **Optional**:
-  - `HF_API_KEY` for Hugging Face Llama-3 fallback
-  - `MONGO_URI` for user accounts and saved analysis history
-  - `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` for Google OAuth sign-in
-  - `REDIS_URL` for caching external AI responses
-
----
-
-## 🚀 Quick Setup
-
-1. **Install dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-2. **Configure environment variables** (copy `.env.example` to `.env`):
-   ```env
-   HF_API_KEY=your_hugging_face_api_key_here
-   FLASK_ENV=development
-   MONGO_URI=mongodb://localhost:27017/
-   MONGO_DB_NAME=resume_analyser
-   GOOGLE_CLIENT_ID=
-   GOOGLE_CLIENT_SECRET=
-   REDIS_URL=redis://localhost:6379/0
-   GEMINI_API_KEY=your_gemini_api_key_here
-   ```
-
-3. **Run the application**:
-   ```bash
-   python run.py
-   ```
-
-4. **Open in browser**:
-   Navigate to `http://localhost:5000`
-
----
-
-## 💡 How To Use
-
-1. Drag and drop (or browse for) a resume file (`.pdf`, `.docx`, or `.txt`, max `5 MB`).
-2. Optionally paste a **Job Description** (or click a sample JD preset) to unlock JD matching, keyword gap projections, and cover letter generation.
-3. Click **Analyse Resume**.
-4. Explore the 4 dashboard tabs:
-   - **ATS Score**: Animated radial gauge, 6-part breakdown, radar chart, and readability metrics
-   - **Entity Extraction**: Industry detection, contact info, filterable skills, education, experience, projects, and certificates
-   - **Job Match**: JD score, matched/missing skills, role-specific ATS adjustment, keyword gap projection, and AI Cover Letter generator
-   - **Feedback & Tips**: Formatting issues and detected resume strengths
-5. **Optimize & Export**: Click **Rewrite ✨** on bullets, toggle **Edit** to tweak content inline, **Download ATS PDF**, or **Export JSON**.
+1. **Multi-Layer AI Fallback**: Primary requests route to **Google Gemini**. On quota limits or errors, requests automatically fall back to **Hugging Face Llama-3** via the Unified API Router, and finally to deterministic local Python heuristics.
+2. **Cold-Start Handling**: Exponential-backoff retry logic handles Hugging Face `503` model wake-ups gracefully.
+3. **Parallel Processing**: Entity extraction, work experience parsing, and job-matching tasks run concurrently via `ThreadPoolExecutor`.
+4. **Redis Response Caching**: Caches external AI API outputs for near-instant repeat analyses.
 
 ---
 
@@ -144,6 +98,57 @@ graph TD
 
 ---
 
+## 🚀 Quick Setup
+
+### Prerequisites
+- Python `3.8+` and `pip`
+
+### 1. Clone the repository
+```bash
+git clone https://github.com/kunaldeo001/AI-powered-Resume-ATS-Analyzer.git
+cd AI-powered-Resume-ATS-Analyzer
+```
+
+### 2. Install dependencies
+```bash
+pip install -r requirements.txt
+```
+
+### 3. Configure environment variables
+Copy `.env.example` to `.env` and fill in the keys you need:
+
+| Variable | Required | Purpose |
+| :--- | :---: | :--- |
+| `GEMINI_API_KEY` | Recommended | Primary AI engine (entity extraction, bullet rewriting, JD review, cover letters, interview prep) |
+| `HF_API_KEY` | Optional | Hugging Face Llama-3 fallback when Gemini is unavailable or rate-limited |
+| `MONGO_URI` | Optional | MongoDB connection string for user accounts and saved analysis history |
+| `MONGO_DB_NAME` | Optional | Database name (default: `resume_analyser`) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Enables **Continue with Google** OAuth sign-in |
+| `REDIS_URL` | Optional | Redis connection string for caching AI responses |
+| `FLASK_ENV` | Optional | Set to `development` for local debugging |
+
+### 4. Run the application
+```bash
+python run.py
+```
+Open **`http://localhost:5000`** in your browser.
+
+---
+
+## 💡 How To Use
+
+1. **Provide Your Resume**: Drag and drop a `.pdf`, `.docx`, or `.txt` file (`max 5 MB`), or click **Paste Text** to paste resume content directly.
+2. **Target a Role (Optional)**: Paste a **Job Description** or click a sample JD preset (`Full-Stack SWE`, `AI / ML Engineer`) to unlock JD matching, keyword gap projections, and tailored cover letters.
+3. **Click `Analyse Resume`** and explore the **5 dashboard tabs**:
+   - **ATS Score**: Conic score gauge, 6-part breakdown, Radar Chart, readability metrics, and **Impact & Metrics Audit**
+   - **Entity Extraction**: Detected industry, contact details, filterable skills, education, experience, projects, and certificates
+   - **Job Match**: JD score, matched/missing skills, role-specific ATS adjustment, keyword gap projection, and **Tailored Cover Letter Studio**
+   - **Interview Prep ✨**: Generate and filter 6 personalized interview questions with answer strategies
+   - **Feedback & Tips**: Formatting issues and detected resume strengths
+4. **Optimize & Export**: Rewrite bullets with **Rewrite ✨**, toggle **Edit** to update fields inline, click **Recalculate Score** to verify improvements live, and export via **Download ATS PDF**, **Export JSON**, or **Print**.
+
+---
+
 ## 📁 Project Structure
 
 ```text
@@ -153,48 +158,49 @@ graph TD
 ├── .env.example                     # Environment variable template
 ├── vercel.json                      # Vercel deployment configuration
 ├── LICENSE                          # MIT License (Copyright © 2026 Kunal Deo)
-└── app/
-    ├── __init__.py                  # App factory, OAuth & DB initialization
-    ├── models/
-    │   ├── __init__.py
-    │   └── db.py                    # MongoDB user & analysis persistence
-    ├── routes/
-    │   ├── __init__.py
-    │   ├── auth.py                  # Google OAuth routes
-    │   └── main.py                  # Analysis, PDF export, bullet rewrite & cover letter APIs
-    ├── services/
-    │   ├── __init__.py
-    │   ├── hf_client.py             # Gemini + HF Llama-3 client & fallback heuristics
-    │   ├── parser.py                # PDF / DOCX / TXT parsing + hyperlink extraction
-    │   ├── ats_scorer.py            # 6-part ATS scoring engine
-    │   ├── matcher.py               # Resume-to-JD matching
-    │   ├── experience_extractor.py  # Work & education extraction
-    │   ├── formatting_scorer.py     # Formatting audit
-    │   ├── readability_scorer.py    # Readability & active voice scorer
-    │   ├── industry_detector.py     # Industry classification
-    │   ├── keyword_gap.py           # Categorized keyword gaps & score projection
-    │   ├── role_ats_scorer.py       # Role-specific ATS adjustment
-    │   ├── section_feedback.py      # Per-section actionable feedback
-    │   ├── jd_review.py             # Job description review generator
-    │   ├── bullet_rewriter.py       # AI bullet variation generator
-    │   ├── cover_letter.py          # AI tailored cover letter generator
-    │   ├── impact_analyzer.py       # Quantified metrics & weak-phrase auditor
-    │   ├── interview_prep.py        # AI interview question generator
-    │   └── pdf_generator.py         # Single-column ATS PDF generator
-    ├── templates/
-    │   ├── base.html                # Layout, theme switcher, toast & loading overlay
-    │   ├── index.html               # Hero, drag-and-drop upload & JD presets
-    │   ├── result.html              # Multi-tab analytics dashboard
-    │   ├── history.html             # Saved ATS analysis history
-    │   ├── signin.html              # Sign in page
-    │   └── signup.html              # Create account page
-    ├── static/
-    │   ├── css/style.css            # Cyber-Glass theme system & responsive styles
-    │   └── favicon.png
-    └── utils/
-        ├── __init__.py
-        ├── cache.py                 # Redis caching helpers
-        └── helpers.py               # File validation & skill/keyword cleanup
+├── banner.png                       # Repository banner
+├── app/
+│   ├── __init__.py                  # App factory, OAuth & DB initialization
+│   ├── models/
+│   │   ├── __init__.py
+│   │   └── db.py                    # MongoDB user & analysis persistence
+│   ├── routes/
+│   │   ├── __init__.py
+│   │   ├── auth.py                  # Google OAuth routes
+│   │   └── main.py                  # Web routes, /analyse, /api/rescore & AI endpoints
+│   ├── services/
+│   │   ├── __init__.py
+│   │   ├── hf_client.py             # Gemini + HF Llama-3 client & fallback heuristics
+│   │   ├── parser.py                # PDF / DOCX / TXT parsing + hyperlink extraction
+│   │   ├── ats_scorer.py            # 6-part ATS scoring engine
+│   │   ├── impact_analyzer.py       # Quantified metrics & weak-phrase auditor
+│   │   ├── interview_prep.py        # AI interview question generator
+│   │   ├── matcher.py               # Resume-to-JD matching
+│   │   ├── experience_extractor.py  # Work & education extraction
+│   │   ├── formatting_scorer.py     # Formatting audit
+│   │   ├── readability_scorer.py    # Readability & active voice scorer
+│   │   ├── industry_detector.py     # Industry classification
+│   │   ├── keyword_gap.py           # Categorized keyword gaps & score projection
+│   │   ├── role_ats_scorer.py       # Role-specific ATS adjustment
+│   │   ├── section_feedback.py      # Per-section actionable feedback
+│   │   ├── jd_review.py             # Job description review generator
+│   │   ├── bullet_rewriter.py       # AI bullet variation generator
+│   │   ├── cover_letter.py          # AI tailored cover letter generator
+│   │   └── pdf_generator.py         # Single-column ATS PDF generator
+│   ├── templates/
+│   │   ├── base.html                # Layout, live theme switcher, toast & loading overlay
+│   │   ├── index.html               # Hero, file/text toggle, drag-and-drop & JD presets
+│   │   ├── result.html              # 5-tab analytics, rescore & interview studio
+│   │   ├── history.html             # Saved ATS history with KPI cards & trend chart
+│   │   ├── signin.html              # Sign in page
+│   │   └── signup.html              # Create account page
+│   ├── static/
+│   │   ├── css/style.css            # Cyber-Glass theme system & responsive styles
+│   │   └── favicon.png
+│   └── utils/
+│       ├── __init__.py
+│       ├── cache.py                 # Redis caching helpers
+│       └── helpers.py               # File validation & skill/keyword cleanup
 └── tests/
     └── test_core.py                 # Unit tests for ATS, impact, interview & formatting services
 ```
@@ -203,19 +209,21 @@ graph TD
 
 ## 🔌 API & Web Endpoints
 
-- `GET /` — Home page with drag-and-drop resume uploader and JD presets
-- `GET /signup` / `POST /signup` — Create account
-- `GET /signin` / `POST /signin` — Sign in
-- `GET /auth/login/google` — Sign in with Google
-- `GET /auth/callback` — Google OAuth callback
-- `GET /logout` — End user session
-- `GET /history` — View saved ATS score history (requires sign in)
-- `POST /analyse` — Analyze resume (`resume` file + optional `job_description` text)
-- `POST /api/rewrite-bullet` — Generate AI variations for a resume bullet
-- `POST /api/rescore` — Recalculate ATS score and breakdown live from edited resume data
-- `POST /api/interview-questions` — Generate tailored interview questions and prep strategies
-- `POST /api/download-ats-pdf` — Generate and download a clean ATS-friendly PDF
-- `POST /api/generate-cover-letter` — Generate a tailored cover letter
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/` | Home page with file upload, paste-text mode, and JD presets |
+| `GET` / `POST` | `/signup` | User registration |
+| `GET` / `POST` | `/signin` | User sign-in |
+| `GET` | `/auth/login/google` | Google OAuth login redirect |
+| `GET` | `/auth/callback` | Google OAuth callback handler |
+| `GET` | `/logout` | Clear session and log out |
+| `GET` | `/history` | Saved ATS score history, summary KPIs, and progression chart |
+| `POST` | `/analyse` | Analyze uploaded resume (`resume`) or pasted text (`resume_text`) with optional `job_description` |
+| `POST` | `/api/rewrite-bullet` | Generate 3 STAR-method AI variations for a bullet or summary |
+| `POST` | `/api/rescore` | Recalculate ATS score, breakdown, and impact metrics from edited JSON |
+| `POST` | `/api/interview-questions` | Generate 6 tailored interview questions and strategies |
+| `POST` | `/api/download-ats-pdf` | Build and download a single-column ATS-optimized PDF |
+| `POST` | `/api/generate-cover-letter` | Draft a tailored cover letter from resume profile and JD |
 
 ---
 
@@ -230,8 +238,8 @@ python3 -m unittest discover -s tests -v
 ## 🚢 Deployment Notes
 
 - Runs with `threaded=True` for concurrent request handling.
-- Compatible with Vercel (`vercel.json`), Render, Heroku, and standard WSGI servers (`gunicorn`).
-- Configure **MongoDB Atlas** (`MONGO_URI`) and **Upstash / Redis** (`REDIS_URL`) for production cloud deployments.
+- Compatible with **Vercel** (`vercel.json`), **Render**, **Heroku**, and standard WSGI servers (`gunicorn`).
+- Configure **MongoDB Atlas** (`MONGO_URI`) and **Upstash / Redis** (`REDIS_URL`) for production deployments.
 
 ---
 
@@ -242,5 +250,5 @@ Distributed under the MIT License. Copyright © 2026 **Kunal Deo**. See [LICENSE
 ---
 
 <div align="center">
-  <strong>Built with ❤️ by Kunal Deo</strong>
+  <strong>Built with ❤️ by <a href="https://github.com/kunaldeo001">Kunal Deo</a></strong>
 </div>
