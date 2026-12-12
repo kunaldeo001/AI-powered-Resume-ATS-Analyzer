@@ -1,0 +1,1319 @@
+{% extends "base.html" %}
+{% block title %}Results - ResumeInsight{% endblock %}
+
+{% block content %}
+
+<div class="result-header">
+    <div>
+        <div class="result-header__file">FILE {{ filename }}</div>
+        <h1 class="result-header__title">Analysis Complete</h1>
+    </div>
+    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+        <button id="downloadPdfBtn" class="btn btn--primary" style="display: none;">Download ATS PDF</button>
+        <button id="editToggleBtn" class="btn btn--outline" onclick="toggleEditMode()" style="display: none;">Edit</button>
+        <button id="exportJsonBtn" class="btn btn--outline" title="Export full analysis as JSON">Export JSON</button>
+        <button type="button" class="btn btn--outline" onclick="window.print()" title="Print analysis report">Print</button>
+        <a href="/" class="btn btn--outline">Analyse Another Resume</a>
+    </div>
+</div>
+
+<div class="tabs" id="tabNav">
+    <button class="tab tab--active" data-tab="ats">
+        ATS Score
+    </button>
+    <button class="tab" data-tab="entities">
+        Entity Extraction
+    </button>
+    <button class="tab" data-tab="jobmatch">
+        Job Match
+        {% if not job_match %}
+        <span class="tab__badge">-</span>
+        {% endif %}
+    </button>
+    <button class="tab" data-tab="feedback">
+        Feedback & Tips
+    </button>
+</div>
+
+<div class="tab-panel tab-panel--active" id="tab-ats">
+    <div class="ats-layout">
+
+        <div class="score-card">
+            <div class="score-ring score-ring--{{ score_class }}" style="--score-pct: {{ score }};">
+                <div>
+                    <div class="score-ring__number" data-target-score="{{ score }}">{{ score }}</div>
+                    <div class="score-ring__denom">/100</div>
+                </div>
+            </div>
+            <span class="score-band score-band--{{ score_class }}">
+                {{ score_band }}
+            </span>
+            <p class="score-words">
+                {{ word_count }} words ·
+                {% if 300 <= word_count <=800 %} <span class="text-green">good length</span>
+                    {% else %}
+                    <span class="text-amber">aim for 300-800</span>
+                    {% endif %}
+            </p>
+        </div>
+
+        <div class="breakdown-card">
+            <h2 class="card-title">Score Breakdown</h2>
+            {% for category, values in breakdown.items() %}
+            {% if values is mapping %}
+            {% set earned = values.get('earned', 0) %}
+            {% set total = values.get('total', 1) %}
+            {% else %}
+            {% set earned = values %}
+            {% set total = 20 %}
+            {% endif %}
+            {% set pct = ((earned / total) * 100) | int
+            if total else 0 %}
+            <div class="breakdown-row">
+                <span class="breakdown-row__name">
+                    {{ category }}
+                </span>
+                <div class="breakdown-row__track">
+                    <div class="breakdown-row__fill
+                        {% if pct >= 80 %}fill--green
+                        {% elif pct >= 50 %}fill--blue
+                        {% elif pct >= 30 %}fill--amber
+                        {% else %}fill--red{% endif %}" style="width:{{ pct }}%">
+                    </div>
+                </div>
+                <span class="breakdown-row__score">
+                    {{ earned }}/{{ total }}
+                </span>
+            </div>
+            {% endfor %}
+        </div>
+
+    </div>
+
+    <!-- ── Visual Insights ──────────────────────────────── -->
+    <div class="insights-section">
+        <h2 class="insights-title">Visual Insights</h2>
+
+        <div class="charts-grid">
+
+            <!-- Chart 1: ATS Breakdown bars -->
+            <div class="chart-card">
+                <h3 class="chart-card__title">ATS Score Breakdown</h3>
+                <div class="css-chart">
+                    {% for category, values in breakdown.items() %}
+                    {% set earned = values.earned %}
+                    {% set total = values.total %}
+                    {% set pct = ((earned * 100.0) / total) | round(0, 'floor') | int if total else 0 %}
+                    <div class="css-bar-row">
+                        <span class="css-bar-label">{{ category }}</span>
+                        <div class="css-bar-track">
+                            <div class="css-bar-fill
+                                {% if pct >= 80 %}fill--green
+                                {% elif pct >= 50 %}fill--blue
+                                {% elif pct >= 30 %}fill--amber
+                                {% else %}fill--red{% endif %}" style="width: {{ pct }}%;">
+                            </div>
+                        </div>
+                        <span class="css-bar-value">
+                            {{ earned }}/{{ total }}
+                        </span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Chart 2: Radar Chart -->
+            <div class="chart-card">
+                <h3 class="chart-card__title">Category Strengths</h3>
+                <div class="gauge-wrap" style="display: flex; justify-content: center; align-items: center;">
+                    <div class="radar-chart-container"
+                        style="position: relative; height: 300px; width: 100%; margin-top: 1rem;">
+                        <canvas id="radarChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ── Readability Analysis ──────────────────────── -->
+    {% if readability_result %}
+    <div class="analysis-section">
+        <h2 class="section-title">Readability & Scannability</h2>
+
+        <div class="metrics-grid">
+            <div class="metric-card">
+                <div class="metric-card__label">Readability Score</div>
+                <div class="metric-card__value
+                    {% if readability_result.score >= 80 %}text-green
+                    {% elif readability_result.score >= 60 %}text-accent
+                    {% elif readability_result.score >= 40 %}text-amber
+                    {% else %}text-red{% endif %}">
+                    {{ readability_result.score }}
+                </div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-card__label">Grade</div>
+                <div class="metric-card__value metric-grade">
+                    {{ readability_result.grade }}
+                </div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-card__label">Avg Sentence Length</div>
+                <div class="metric-card__value">
+                    {{ readability_result.avg_sentence_length }} words
+                </div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-card__label">Active Voice</div>
+                <div class="metric-card__value">
+                    {{ readability_result.active_voice_pct }}%
+                </div>
+            </div>
+        </div>
+
+    </div>
+    {% endif %}
+
+</div>
+
+<div class="tab-panel" id="tab-entities">
+
+
+    <!-- ── Industry Detection ──────────────────────── -->
+    {% if industry_result %}
+    <h2 class="section-title">Detected Industry & Role</h2>
+    <div class="industry-section">
+        <div class="industry-primary">
+            <div class="industry-badge">
+                <div class="industry-badge__label">Primary Industry</div>
+                <div class="industry-badge__value">{{ industry_result.primary }}</div>
+                <div class="industry-badge__confidence
+                    {% if industry_result.confidence == 'High' %}conf--high
+                    {% elif industry_result.confidence == 'Medium' %}conf--medium
+                    {% else %}conf--low{% endif %}">
+                    {{ industry_result.confidence }} confidence
+                </div>
+            </div>
+        </div>
+
+        <div class="industry-secondary">
+            <span class="industry-badge--sm">
+                <strong>Secondary:</strong> {{ industry_result.secondary }}
+            </span>
+        </div>
+
+        {% if industry_result.scores %}
+        <div class="card">
+            <h3 class="card-title">Industry Scores</h3>
+            <div class="score-bars-sm">
+                {% for industry, score in (industry_result.scores.items() | sort(attribute='1', reverse=True))[:5] %}
+                <div class="score-bar-sm">
+                    <span class="score-bar-sm__label">{{ industry }}</span>
+                    <div class="score-bar-sm__track">
+                        {% set max_score = industry_result.scores.values() | max %}
+                        {% set width = (score / max_score * 100) if max_score > 0 else 0 %}
+                        <div class="score-bar-sm__fill"
+                            style="width: {{ width | int }}%"></div>
+                    </div>
+                    <span class="score-bar-sm__value">{{ "%.1f"|format(score) }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <h2 class="section-title">Contact Information</h2>
+    <div class="contact-grid">
+        {% for label, value in [
+        ("Name", name),
+        ("Email", email),
+        ("Phone", phone),
+        ("LinkedIn", linkedin),
+        ("GitHub", github)
+        ] %}
+        <div class="contact-card">
+            <div class="contact-card__label">{{ label }}</div>
+            <div class="contact-card__value">
+                {% if value and value.startswith('http') %}
+                <a href="{{ value }}" target="_blank" style="color: var(--accent-2); text-decoration: none;">{{ value }}</a>
+                {% else %}
+                {{ value or "Not detected" }}
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <h2 class="section-title">Professional Summary</h2>
+    <div class="card">
+        {% if summary %}
+        <div class="bullet-container" style="position: relative;">
+            <div style="display: flex; align-items: flex-start; gap: 8px;">
+                <p id="summaryText" class="timeline-card__desc bullet-text" style="margin: 0; line-height: 1.5; flex: 1;">{{ summary }}</p>
+                <button class="btn btn--outline rewrite-btn"
+                    style="padding: 2px 8px; font-size: 0.75rem; white-space: nowrap;"
+                    onclick="rewriteBullet(this)">Rewrite ✨</button>
+            </div>
+        </div>
+        {% else %}
+        <p class="empty-msg">No professional summary detected.</p>
+        {% endif %}
+    </div>
+
+    <h2 class="section-title">Education</h2>
+    {% if education %}
+    {% for edu in education %}
+    <div class="timeline-card timeline-card--purple">
+        <div class="timeline-card__header">
+            <div>
+                <div class="timeline-card__title">
+                    {{ edu.institution or "Institution" }}
+                </div>
+                {% if edu.degree %}
+                <div class="timeline-card__sub">
+                    {{ edu.degree }}
+                </div>
+                {% endif %}
+                {% if edu.location %}
+                <div class="timeline-card__location">
+                    Location: {{ edu.location }}
+                </div>
+                {% endif %}
+            </div>
+            {% if edu.year %}
+            <span class="timeline-card__date">
+                {{ edu.year }}
+            </span>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="card">
+        <p class="empty-msg">No education detected.</p>
+    </div>
+    {% endif %}
+
+    <h2 class="section-title">Technical Skills</h2>
+    <div class="card">
+        {% if extracted_skills %}
+        <div class="skills-toolbar">
+            <input type="text" id="skillsFilter" class="skills-search" placeholder="Filter skills (e.g. Python, Docker)..." aria-label="Filter technical skills"/>
+            <button type="button" id="copySkillsBtn" class="btn btn--outline" style="padding: 0.35rem 0.75rem; font-size: 0.75rem;">Copy All Skills</button>
+        </div>
+        <div class="pill-wrap" id="skillsPillWrap">
+            {% for s in extracted_skills %}
+            <span class="pill pill--skill">{{ s }}</span>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-msg">No recognised skills detected.</p>
+        {% endif %}
+    </div>
+
+    <h2 class="section-title">Extracted Keywords</h2>
+    <div class="card">
+        {% if extracted_keywords %}
+        <div class="pill-wrap">
+            {% for k in extracted_keywords %}
+            <span class="pill pill--keyword">{{ k }}</span>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-msg">No keywords extracted.</p>
+        {% endif %}
+    </div>
+
+    <h2 class="section-title">Work Experience</h2>
+    {% if work_experience %}
+    {% for exp in work_experience %}
+    <div class="timeline-card timeline-card--blue">
+        <div class="timeline-card__header">
+            <div>
+                <div class="timeline-card__title">
+                    {{ exp.title or "Role" }}
+                </div>
+                {% if exp.company %}
+                <div class="timeline-card__sub">
+                    {{ exp.company }}
+                </div>
+                {% endif %}
+            </div>
+            {% if exp.duration %}
+            <span class="timeline-card__date">
+                {{ exp.duration }}
+            </span>
+            {% endif %}
+        </div>
+        {% if exp.description %}
+        {% if exp.description is string %}
+        <div class="bullet-container" style="position: relative; margin-bottom: 8px;">
+            <div style="display: flex; align-items: flex-start; gap: 8px;">
+                <p class="timeline-card__desc bullet-text" style="flex: 1; margin: 0;">{{ exp.description }}</p>
+                <button class="btn btn--outline rewrite-btn"
+                    style="padding: 2px 8px; font-size: 0.75rem; white-space: nowrap;" onclick="rewriteBullet(this)">Rewrite
+                    ✨</button>
+            </div>
+        </div>
+        {% else %}
+        <ul class="timeline-card__desc" style="padding-left: 20px; margin-top: 8px; margin-bottom: 0;">
+            {% for point in exp.description %}
+            <li class="bullet-container" style="margin-bottom: 4px; line-height: 1.4; position: relative;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                    <span class="bullet-text" style="flex: 1;">{{ point }}</span>
+                    <button class="btn btn--outline rewrite-btn"
+                        style="padding: 2px 8px; font-size: 0.75rem; white-space: nowrap;"
+                        onclick="rewriteBullet(this)">Rewrite ✨</button>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% endif %}
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="card">
+        <p class="empty-msg">
+            No work experience detected.
+        </p>
+    </div>
+    {% endif %}
+
+    <h2 class="section-title">Projects</h2>
+    {% if projects %}
+    {% for proj in projects %}
+    <div class="timeline-card timeline-card--green" style="border-left: 3px solid #10b981;">
+        <div class="timeline-card__header">
+            <div>
+                <div class="timeline-card__title" style="color: #10b981;">
+                    {{ proj.title or "Project" }}
+                </div>
+            </div>
+        </div>
+        {% if proj.description %}
+        {% if proj.description is string %}
+        <div class="bullet-container" style="position: relative; margin-bottom: 8px;">
+            <div style="display: flex; align-items: flex-start; gap: 8px;">
+                <p class="timeline-card__desc bullet-text" style="flex: 1; margin: 0;">{{ proj.description }}</p>
+                <button class="btn btn--outline rewrite-btn"
+                    style="padding: 2px 8px; font-size: 0.75rem; white-space: nowrap;" onclick="rewriteBullet(this)">Rewrite
+                    ✨</button>
+            </div>
+        </div>
+        {% else %}
+        <ul class="timeline-card__desc" style="padding-left: 20px; margin-top: 8px; margin-bottom: 0;">
+            {% for point in proj.description %}
+            <li class="bullet-container" style="margin-bottom: 4px; line-height: 1.4; position: relative;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                    <span class="bullet-text" style="flex: 1;">{{ point }}</span>
+                    <button class="btn btn--outline rewrite-btn"
+                        style="padding: 2px 8px; font-size: 0.75rem; white-space: nowrap;"
+                        onclick="rewriteBullet(this)">Rewrite ✨</button>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% endif %}
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="card">
+        <p class="empty-msg">
+            No projects detected.
+        </p>
+    </div>
+    {% endif %}
+
+    <h2 class="section-title">Certificates</h2>
+    <div class="card">
+        {% if certificates %}
+        <div class="pill-wrap">
+            {% for cert in certificates %}
+            <span class="pill pill--skill"
+                style="background-color: rgba(168, 85, 247, 0.1); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.2);">{{
+                cert }}</span>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-msg">No certificates detected.</p>
+        {% endif %}
+    </div>
+
+</div>
+
+<div class="tab-panel" id="tab-jobmatch">
+    {% if job_review %}
+    {% set jr = job_review %}
+    {% if jr.match_score >= 80 %}
+    {% set jr_class = "excellent" %}
+    {% elif jr.match_score >= 60 %}
+    {% set jr_class = "good" %}
+    {% elif jr.match_score >= 40 %}
+    {% set jr_class = "fair" %}
+    {% else %}
+    {% set jr_class = "poor" %}
+    {% endif %}
+
+    <h2 class="section-title">JD Review</h2>
+    <div class="match-hero">
+        <div class="match-hero__score-wrap">
+            <div class="match-hero__score score-ring__number score-band--{{ jr_class }}">
+                {{ jr.match_score }}
+            </div>
+            <div class="match-hero__denom">/ 100</div>
+        </div>
+        <div class="match-hero__info">
+            <span class="score-band score-band--{{ jr_class }}">
+                {{ jr.experience_fit }} Fit
+            </span>
+            <p class="match-hero__feedback">{{ jr.explanation }}</p>
+        </div>
+    </div>
+
+    <div class="match-keywords-grid">
+        <div class="card">
+            <h3 class="card-title card-title--green">Matched Skills</h3>
+            {% if jr.matched_skills %}
+            <div class="pill-wrap">
+                {% for kw in jr.matched_skills %}
+                <span class="pill pill--matched">{{ kw }}</span>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="empty-msg">No matched skills returned.</p>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <h3 class="card-title card-title--red">Missing Skills</h3>
+            {% if jr.missing_skills %}
+            <div class="pill-wrap">
+                {% for kw in jr.missing_skills %}
+                <span class="pill pill--missing">{{ kw }}</span>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="empty-msg empty-msg--success">No critical gaps returned.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if jr.recommendations %}
+    <div class="card card--info">
+        <h3 class="card-title">Recommendations</h3>
+        <ul class="feedback-list">
+            {% for item in jr.recommendations %}
+            <li class="feedback-item">{{ item }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="empty-state">
+        <div class="empty-state__icon">Job</div>
+        <h3 class="empty-state__title">
+            No Job Description Provided
+        </h3>
+        <p class="empty-state__desc">
+            Go back and paste a job description to see
+            how well your resume matches the role.
+        </p>
+        <a href="/" class="btn btn--primary">
+            Try with Job Description
+        </a>
+    </div>
+    {% endif %}
+
+    <!-- ── Role-Specific ATS Adjustment ────────────────────────── -->
+    {% if role_ats %}
+    <div class="analysis-section analysis-section--margin-top">
+        <h2 class="section-title">Role-Specific ATS Adjustment</h2>
+
+        <div class="score-comparison">
+            <div class="comparison-card">
+                <div class="comparison-card__label">Base ATS Score</div>
+                <div class="comparison-card__score">{{ role_ats.base_score }}</div>
+            </div>
+            <div class="comparison-arrow">→</div>
+            <div class="comparison-card">
+                <div class="comparison-card__label">Adjusted Score</div>
+                <div class="comparison-card__score
+                    {% if role_ats.adjustment > 0 %}score-band--green
+                    {% elif role_ats.adjustment < 0 %}score-band--red
+                    {% else %}score-band--blue{% endif %}">
+                    {{ role_ats.adjusted_score }}
+                    <span class="adjustment-badge
+                        {% if role_ats.adjustment > 0 %}badge--positive
+                        {% elif role_ats.adjustment < 0 %}badge--negative
+                        {% else %}badge--neutral{% endif %}">
+                        {{ "%+d"|format(role_ats.adjustment) }}
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 1.5rem;">
+            <h3 class="card-title">JD Keyword Coverage</h3>
+            <div class="coverage-info">
+                <div class="coverage-stat">
+                    <span class="coverage-stat__label">Keywords Matched</span>
+                    <span class="coverage-stat__value">
+                        {{ role_ats.matched_jd_kw|length }} / {{ role_ats.jd_keywords|length }}
+                    </span>
+                </div>
+                <div class="coverage-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: {{ role_ats.coverage_pct }}%"></div>
+                    </div>
+                    <span class="coverage-pct">{{ role_ats.coverage_pct }}%</span>
+                </div>
+            </div>
+        </div>
+
+        {% if role_ats.recommendation %}
+        <div class="card card--info">
+            <h3 class="card-title">Recommendation</h3>
+            <p class="recommendation-text">{{ role_ats.recommendation }}</p>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- ── Keyword Gap Analysis ────────────────────────────────── -->
+    {% if keyword_gaps %}
+    <div class="analysis-section analysis-section--margin-top">
+        <h2 class="section-title">Keyword Gap Analysis</h2>
+
+        <div class="keywords-categories">
+            {% for category, keywords in [
+            ("Technical Skills", keyword_gaps.technical),
+            ("Soft Skills", keyword_gaps.soft_skills),
+            ("Tools & Platforms", keyword_gaps.tools),
+            ("Domain Knowledge", keyword_gaps.domain)
+            ] %}
+            {% if keywords %}
+            <div class="keywords-category">
+                <h3 class="category-title">{{ category }}</h3>
+                <div class="pill-wrap">
+                    {% for kw in keywords %}
+                    <span class="pill pill--gap">{{ kw }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+
+        {% if keyword_gaps.simulation %}
+        <div class="card">
+            <h3 class="card-title">Score Projection</h3>
+            <div class="projection-grid">
+                <div class="projection-card">
+                    <div class="projection-card__label">Current Score</div>
+                    <div class="projection-card__value">
+                        {{ keyword_gaps.simulation.current_score }}
+                    </div>
+                </div>
+                <div class="projection-card projection-card--highlight">
+                    <div class="projection-card__label">With Missing Keywords</div>
+                    <div class="projection-card__value projection-potential">
+                        {{ keyword_gaps.simulation.potential_score }}
+                        <span class="potential-gain">
+                            +{{ keyword_gaps.simulation.score_gain }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            {% if keyword_gaps.simulation.keywords_to_add %}
+            <div class="keywords-divider">
+                <p class="small-label">Top Keywords to Add:</p>
+                <div class="pill-wrap">
+                    {% for kw in (keyword_gaps.simulation.keywords_to_add)[:8] %}
+                    <span class="pill pill--suggest">{{ kw }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- ── Tailored Cover Letter ────────────────────────────────── -->
+    <div class="analysis-section analysis-section--margin-top">
+        <h2 class="section-title">Tailored Cover Letter</h2>
+        <div class="card">
+            <p style="margin-bottom: 1rem; color: var(--text-muted); font-size: 0.95rem; line-height: 1.5;">
+                Generate a highly personalized cover letter tailored to this exact role, using your extracted resume profile and matched skills.
+            </p>
+            <button id="generateCoverLetterBtn" class="btn btn--primary">
+                Generate Cover Letter ✨
+            </button>
+            <div id="coverLetterContainer" style="display: none; margin-top: 1.5rem;">
+                <textarea id="coverLetterOutput" 
+                    style="width: 100%; min-height: 400px; background: rgba(7, 8, 18, 0.65); border: 1px solid var(--border-light); border-radius: 10px; color: var(--text); padding: 1rem; font-family: 'Inter', sans-serif; font-size: 0.9rem; line-height: 1.6; resize: vertical; margin-bottom: 0.8rem;" spellcheck="false"></textarea>
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem;">
+                    <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                        <button id="copyCoverLetterBtn" class="btn btn--outline">
+                            Copy to Clipboard
+                        </button>
+                        <button id="downloadCoverLetterBtn" class="btn btn--outline">
+                            Download .TXT
+                        </button>
+                    </div>
+                    <span id="coverLetterMeta" style="font-size: 0.78rem; color: var(--text-faint);"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<div class="tab-panel" id="tab-feedback">
+    <!-- Formatting & Structure -->
+    {% if formatting_result %}
+    <div class="feedback-container">
+        <div class="feedback-header">
+            <div class="feedback-header__line feedback-header__line--issue"></div>
+            <h3 class="feedback-header__title">Issues Found</h3>
+            <span id="issueCountBadge" class="feedback-header__badge feedback-header__badge--issue">0</span>
+        </div>
+
+        <div id="issuesContainer" class="feedback-grid feedback-grid--issues"></div>
+
+        <div class="feedback-divider"></div>
+
+        <div class="feedback-header">
+            <div class="feedback-header__line feedback-header__line--strength"></div>
+            <h3 class="feedback-header__title">Strengths</h3>
+            <span id="strengthCountBadge" class="feedback-header__badge feedback-header__badge--strength">0</span>
+        </div>
+
+        <div id="strengthsContainer" class="feedback-grid feedback-grid--strengths"></div>
+        {% endif %}
+
+        {# Detailed per-section feedback cards removed by request. #}
+    </div>
+
+    <script>
+        document.querySelectorAll('.tab').forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                document.querySelectorAll('.tab')
+                    .forEach(function (t) {
+                        t.classList.remove('tab--active');
+                    });
+                document.querySelectorAll('.tab-panel')
+                    .forEach(function (p) {
+                        p.classList.remove('tab-panel--active');
+                    });
+                tab.classList.add('tab--active');
+                document.getElementById('tab-' + tab.dataset.tab)
+                    .classList.add('tab-panel--active');
+                    
+                // Show action buttons only on Entity Extraction tab
+                const editBtn = document.getElementById('editToggleBtn');
+                const downloadBtn = document.getElementById('downloadPdfBtn');
+                if (tab.dataset.tab === 'entities') {
+                    if (editBtn) editBtn.style.display = 'inline-block';
+                    if (downloadBtn) downloadBtn.style.display = 'inline-block';
+                } else {
+                    if (editBtn) editBtn.style.display = 'none';
+                    if (downloadBtn) downloadBtn.style.display = 'none';
+                }
+            });
+        });
+
+        {% if formatting_result %}
+        (function () {
+            var feedback = {
+                issues: {{ (formatting_result.issues |default ([]))| tojson }},
+                strengths: {{ (formatting_result.passes |default ([]))| tojson }}
+            };
+            
+            {% if readability_result and readability_result.feedback %}
+            var readabilityFeedback = {{ readability_result.feedback | tojson }};
+            feedback.issues = feedback.issues.concat(readabilityFeedback);
+            {% endif %}
+
+        var sectionFeedback = {{ (section_feedback |default ({}))| tojson }};
+
+        function collectSectionTips(source) {
+            var keys = ['contact', 'experience', 'education', 'skills', 'summary'];
+            var merged = [];
+
+            if (!source || typeof source !== 'object') {
+                return merged;
+            }
+
+            keys.forEach(function (key) {
+                var block = source[key];
+                var status = block && block.status ? String(block.status).toLowerCase() : '';
+                if (block && status !== 'good' && Array.isArray(block.tips)) {
+                    block.tips.forEach(function (tip) {
+                        if (tip && String(tip).trim()) {
+                            merged.push(String(tip).trim());
+                        }
+                    });
+                }
+            });
+
+            return Array.from(new Set(merged));
+        }
+
+        var issues = collectSectionTips(sectionFeedback);
+        var strengths = feedback.strengths || [];
+
+        var issueCountBadge = document.getElementById('issueCountBadge');
+        var strengthCountBadge = document.getElementById('strengthCountBadge');
+        var issuesContainer = document.getElementById('issuesContainer');
+        var strengthsContainer = document.getElementById('strengthsContainer');
+
+        if (!issueCountBadge || !strengthCountBadge || !issuesContainer || !strengthsContainer) {
+            return;
+        }
+
+        // Create and render issue cards
+        function createIssueCard(text) {
+            var card = document.createElement('div');
+            card.className = 'feedback-card feedback-card--issue';
+
+            var icon = document.createElement('div');
+            icon.className = 'feedback-card__icon';
+            icon.textContent = '!';
+
+            var textEl = document.createElement('p');
+            textEl.className = 'feedback-card__text';
+            textEl.textContent = text;
+
+            card.appendChild(icon);
+            card.appendChild(textEl);
+
+            return card;
+        }
+
+        // Create and render strength cards
+        function createStrengthCard(text, number) {
+            var card = document.createElement('div');
+            card.className = 'feedback-card feedback-card--strength';
+
+            var icon = document.createElement('div');
+            icon.className = 'feedback-card__icon';
+            icon.textContent = String(number || '');
+
+            var textEl = document.createElement('p');
+            textEl.className = 'feedback-card__text';
+            textEl.textContent = text;
+
+            card.appendChild(icon);
+            card.appendChild(textEl);
+
+            return card;
+        }
+
+        // Update badges
+        issueCountBadge.textContent = String(issues.length);
+        strengthCountBadge.textContent = String(strengths.length);
+
+        // Render issues
+        if (issues.length > 0) {
+            issues.forEach(function (issue) {
+                issuesContainer.appendChild(createIssueCard(issue));
+            });
+        } else {
+            var emptyMsg = document.createElement('p');
+            emptyMsg.style.color = '#64748b';
+            emptyMsg.style.fontStyle = 'italic';
+            emptyMsg.style.margin = '0';
+            emptyMsg.textContent = 'No section tips available.';
+            issuesContainer.appendChild(emptyMsg);
+        }
+
+        // Render strengths
+        if (strengths.length > 0) {
+            strengths.forEach(function (strength, index) {
+                strengthsContainer.appendChild(createStrengthCard(strength, index + 1));
+            });
+        } else {
+            var emptyMsg = document.createElement('p');
+            emptyMsg.style.color = '#64748b';
+            emptyMsg.style.fontStyle = 'italic';
+            emptyMsg.style.margin = '0';
+            emptyMsg.textContent = 'No specific strengths detected.';
+            strengthsContainer.appendChild(emptyMsg);
+        }
+}) ();
+        {% endif %}
+
+        // Animated score counter
+        document.addEventListener("DOMContentLoaded", function () {
+            var scoreEl = document.querySelector('.score-ring__number[data-target-score]');
+            if (scoreEl) {
+                var target = parseInt(scoreEl.dataset.targetScore, 10) || 0;
+                var current = 0;
+                var step = Math.max(1, Math.ceil(target / 24));
+                scoreEl.textContent = '0';
+                var timer = setInterval(function () {
+                    current = Math.min(target, current + step);
+                    scoreEl.textContent = String(current);
+                    if (current >= target) clearInterval(timer);
+                }, 22);
+            }
+        });
+
+        // Skills filter & copy
+        (function () {
+            var filterInput = document.getElementById('skillsFilter');
+            var wrap = document.getElementById('skillsPillWrap');
+            var copyBtn = document.getElementById('copySkillsBtn');
+            if (filterInput && wrap) {
+                filterInput.addEventListener('input', function () {
+                    var q = this.value.trim().toLowerCase();
+                    wrap.querySelectorAll('.pill--skill').forEach(function (pill) {
+                        var match = pill.textContent.toLowerCase().includes(q);
+                        pill.classList.toggle('pill--hidden', !match);
+                    });
+                });
+            }
+            if (copyBtn && wrap) {
+                copyBtn.addEventListener('click', function () {
+                    var skills = Array.from(wrap.querySelectorAll('.pill--skill:not(.pill--hidden)'))
+                        .map(function (p) { return p.textContent.trim(); });
+                    if (navigator.clipboard && skills.length) {
+                        navigator.clipboard.writeText(skills.join(', '));
+                        showToast('Copied ' + skills.length + ' skills to clipboard', 'success');
+                    }
+                });
+            }
+        })();
+
+        // Export JSON Report
+        var exportJsonBtn = document.getElementById('exportJsonBtn');
+        if (exportJsonBtn) {
+            exportJsonBtn.addEventListener('click', function () {
+                var report = {
+                    filename: {{ filename | tojson | safe }},
+                    ats_score: {{ score | tojson | safe }},
+                    score_band: {{ score_band | tojson | safe }},
+                    word_count: {{ word_count | tojson | safe }},
+                    breakdown: {{ breakdown | tojson | safe }},
+                    candidate: resumeData,
+                    work_experience: {{ work_experience | tojson | safe }},
+                    projects: {{ projects | tojson | safe }},
+                    industry: {{ industry_result | default(None) | tojson | safe }},
+                    readability: {{ readability_result | default(None) | tojson | safe }}
+                };
+                var blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = 'ResumeInsight_Analysis_Report.json';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                showToast('Analysis JSON report exported', 'success');
+            });
+        }
+
+        // Chart.js Radar Chart Initialization (Theme-Aware)
+        function hexToRgba(hex, alpha) {
+            var clean = (hex || '#8b5cf6').trim().replace('#', '');
+            if (clean.length === 3) clean = clean.split('').map(function (c) { return c + c; }).join('');
+            var num = parseInt(clean, 16);
+            if (isNaN(num)) return 'rgba(139, 92, 246, ' + alpha + ')';
+            return 'rgba(' + ((num >> 16) & 255) + ', ' + ((num >> 8) & 255) + ', ' + (num & 255) + ', ' + alpha + ')';
+        }
+
+        document.addEventListener("DOMContentLoaded", function () {
+            var ctx = document.getElementById('radarChart');
+            if (ctx) {
+                var styles = getComputedStyle(document.documentElement);
+                var primaryHex = styles.getPropertyValue('--accent-2').trim() || '#06b6d4';
+                var data = {
+                    labels: [
+                        {% for category, values in breakdown.items() %}
+                "{{ category }}",
+                    {% endfor %}
+            ],
+            datasets: [{
+                label: 'Score Percentage',
+                data: [
+                    {% for category, values in breakdown.items() %}
+                        {% set earned = values.earned %}
+                        {% set total = values.total %}
+            {{ ((earned * 100.0) / total) | round(0, 'floor') | int if total else 0 }},
+        {% endfor %}
+                ],
+                backgroundColor: hexToRgba(primaryHex, 0.22),
+                borderColor: hexToRgba(primaryHex, 0.90),
+                pointBackgroundColor: hexToRgba(primaryHex, 1),
+                pointBorderColor: '#fff',
+                pointHoverBackgroundColor: '#fff',
+                pointHoverBorderColor: hexToRgba(primaryHex, 1),
+                borderWidth: 2,
+            }]
+        };
+
+        var config = {
+            type: 'radar',
+            data: data,
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        min: 0,
+                        max: 100,
+                        angleLines: { color: 'rgba(255, 255, 255, 0.1)' },
+                        grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                        pointLabels: {
+                            color: 'rgba(255, 255, 255, 0.78)',
+                            font: { family: "'Plus Jakarta Sans', sans-serif", size: 10, weight: 600 }
+                        },
+                        ticks: {
+                            display: false,
+                            stepSize: 20
+                        }
+                    }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(7, 8, 18, 0.92)',
+                        titleFont: { family: "'Plus Jakarta Sans', sans-serif" },
+                        bodyFont: { family: "'Inter', sans-serif" },
+                        callbacks: {
+                            label: function (context) {
+                                return context.raw + '%';
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        var radarInstance = new Chart(ctx.getContext('2d'), config);
+        window.addEventListener('themeChanged', function () {
+            var nextHex = getComputedStyle(document.documentElement).getPropertyValue('--accent-2').trim() || '#06b6d4';
+            var ds = radarInstance.data.datasets[0];
+            ds.backgroundColor = hexToRgba(nextHex, 0.22);
+            ds.borderColor = hexToRgba(nextHex, 0.90);
+            ds.pointBackgroundColor = hexToRgba(nextHex, 1);
+            ds.pointHoverBorderColor = hexToRgba(nextHex, 1);
+            radarInstance.update();
+        });
+    }
+});
+
+        // JSON data for PDF Generation
+        let resumeData = {
+            name: {{ name | tojson | safe }},
+            email: {{ email | tojson | safe }},
+            phone: {{ phone | tojson | safe }},
+            summary: {{ summary | default('') | tojson | safe }},
+            linkedin: {{ linkedin | tojson | safe }},
+            github: {{ github | tojson | safe }},
+            skills: {{ extracted_skills | tojson | safe }},
+            education: {{ education | tojson | safe }},
+            certificates: {{ certificates | tojson | safe }}
+        };
+
+        let isEditing = false;
+        function toggleEditMode() {
+            isEditing = !isEditing;
+            const btn = document.getElementById('editToggleBtn');
+            const editableElements = document.querySelectorAll('.contact-card__value, #summaryText, .timeline-card__title, .timeline-card__sub, .timeline-card__location, .timeline-card__date, .bullet-text, .pill--skill');
+
+            if (isEditing) {
+                btn.textContent = 'Finish editing';
+                btn.classList.remove('btn--outline');
+                btn.classList.add('btn--primary');
+                editableElements.forEach(el => {
+                    el.contentEditable = "true";
+                    el.style.border = "1px dashed #94a3b8";
+                    el.style.padding = "2px 4px";
+                    el.style.borderRadius = "4px";
+                    el.style.outline = "none";
+                });
+            } else {
+                btn.textContent = 'Edit';
+                btn.classList.add('btn--outline');
+                btn.classList.remove('btn--primary');
+                editableElements.forEach(el => {
+                    el.contentEditable = "false";
+                    el.style.border = "";
+                    el.style.padding = "";
+                    el.style.borderRadius = "";
+                    el.style.outline = "";
+                });
+            }
+        }
+
+        // Handle ATS PDF Download
+        document.getElementById('downloadPdfBtn').addEventListener('click', async function () {
+            this.textContent = 'Generating PDF...';
+            this.disabled = true;
+
+            try {
+                // Scrape current experience bullets from DOM
+                const expCards = document.querySelectorAll('.timeline-card--blue');
+                const experience = Array.from(expCards).map(card => {
+                    const title = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
+                    const company = card.querySelector('.timeline-card__sub')?.textContent.trim() || '';
+                    const duration = card.querySelector('.timeline-card__date')?.textContent.trim() || '';
+                    const bullets = Array.from(card.querySelectorAll('.bullet-text')).map(b => b.textContent.trim());
+                    return { title, company, duration, description: bullets };
+                });
+
+                // Scrape current project bullets from DOM
+                const projCards = document.querySelectorAll('.timeline-card--green');
+                const projects = Array.from(projCards).map(card => {
+                    const title = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
+                    const bullets = Array.from(card.querySelectorAll('.bullet-text')).map(b => b.textContent.trim());
+                    return { title, description: bullets };
+                });
+
+                // Scrape education from DOM
+                const eduCards = document.querySelectorAll('.timeline-card--purple');
+                const education = Array.from(eduCards).map(card => {
+                    const institution = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
+                    const degree = card.querySelector('.timeline-card__sub')?.textContent.trim() || '';
+                    const location = card.querySelector('.timeline-card__location')?.textContent.replace('Location:', '').trim() || '';
+                    const year = card.querySelector('.timeline-card__date')?.textContent.trim() || '';
+                    return { institution, degree, location, year };
+                });
+
+                // Sync contact info and skills back to resumeData
+                const contactVals = document.querySelectorAll('.contact-card__value');
+                if (contactVals.length >= 5) {
+                    resumeData.name = contactVals[0].textContent.trim();
+                    resumeData.email = contactVals[1].textContent.trim();
+                    resumeData.phone = contactVals[2].textContent.trim();
+                    resumeData.linkedin = contactVals[3].textContent.trim();
+                    resumeData.github = contactVals[4].textContent.trim();
+                }
+
+                // Sync summary back
+                const summaryEl = document.getElementById('summaryText');
+                if (summaryEl) {
+                    resumeData.summary = summaryEl.textContent.trim();
+                }
+
+                const payload = {
+                    ...resumeData,
+                    experience: experience,
+                    projects: projects,
+                    education: education
+                };
+
+                const response = await fetch('/api/download-ats-pdf', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) throw new Error("Failed to generate PDF");
+
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                a.download = 'ATS_Optimized_Resume.pdf';
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                showToast("ATS PDF downloaded!", "success");
+            } catch (err) {
+                showToast("Error downloading PDF: " + err.message, "error");
+            } finally {
+                this.textContent = 'Download ATS PDF';
+                this.disabled = false;
+            }
+        });
+
+        // Handle Bullet Rewrite
+        async function rewriteBullet(btn) {
+            const container = btn.closest('.bullet-container');
+            const textSpan = container.querySelector('.bullet-text');
+            const originalText = textSpan.textContent;
+
+            // Remove old variation UI if exists
+            const oldUi = container.querySelector('.rewrite-ui');
+            if (oldUi) oldUi.remove();
+
+            btn.textContent = 'Rewriting...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/api/rewrite-bullet', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ bullet: originalText })
+                });
+                const data = await response.json();
+
+                if (data.variations) {
+                    const ui = document.createElement('div');
+                    ui.className = 'rewrite-ui';
+                    ui.style.cssText = 'margin-top: 10px; padding: 16px; background: rgba(30, 41, 59, 0.6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; width: 100%; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);';
+
+                    let html = `<p style="margin: 0 0 12px 0; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); display: flex; align-items: center; gap: 6px;"><span style="font-size: 0.9rem;">✨</span> Select a variation</p><div style="display: flex; flex-direction: column; gap: 10px;">`;
+
+                    data.variations.forEach((v, i) => {
+                        html += `
+                <div style="display: flex; gap: 12px; align-items: flex-start; padding: 12px; background: rgba(0, 0, 0, 0.25); border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.03); transition: background 0.2s, border-color 0.2s;" onmouseover="this.style.background='rgba(0, 0, 0, 0.4)'; this.style.borderColor='rgba(255, 255, 255, 0.08)';" onmouseout="this.style.background='rgba(0, 0, 0, 0.25)'; this.style.borderColor='rgba(255, 255, 255, 0.03)';">
+                    <div style="flex: 1; font-size: 0.88rem; line-height: 1.55; color: var(--text);">${v}</div>
+                    <button class="btn btn--primary" style="padding: 4px 14px; font-size: 0.75rem; border-radius: 999px; margin-top: 2px;" onclick="applyVariation(this)">Apply</button>
+                </div>`;
+                    });
+                    html += `</div><button style="margin-top: 12px; padding: 8px 12px; font-size: 0.78rem; font-weight: 600; width: 100%; background: transparent; color: var(--text-muted); border: 1px solid var(--border-light); border-radius: 6px; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.color='var(--text)'; this.style.background='rgba(255, 255, 255, 0.05)'; this.style.borderColor='rgba(255,255,255,0.1)';" onmouseout="this.style.color='var(--text-muted)'; this.style.background='transparent'; this.style.borderColor='var(--border-light)';" onclick="this.closest('.rewrite-ui').remove()">Cancel</button>`;
+
+                    ui.innerHTML = html;
+                    container.appendChild(ui);
+                }
+            } catch (err) {
+                console.error(err);
+                showToast("Error rewriting bullet.", "error");
+            } finally {
+                btn.textContent = 'Rewrite ✨';
+                btn.disabled = false;
+            }
+        }
+
+        function applyVariation(btn) {
+            const variationText = btn.previousElementSibling.textContent;
+            const container = btn.closest('.bullet-container');
+            const textSpan = container.querySelector('.bullet-text');
+            textSpan.textContent = variationText;
+
+            // Highlight effect
+            textSpan.style.backgroundColor = 'rgba(16, 185, 129, 0.2)';
+            textSpan.style.transition = 'background-color 1s';
+            setTimeout(() => textSpan.style.backgroundColor = 'transparent', 1500);
+
+            // Remove UI
+            container.querySelector('.rewrite-ui').remove();
+        }
+
+        // Handle Cover Letter Generation
+        const generateCoverLetterBtn = document.getElementById('generateCoverLetterBtn');
+        if (generateCoverLetterBtn) {
+            generateCoverLetterBtn.addEventListener('click', async function () {
+                this.textContent = 'Drafting Cover Letter... ✨';
+                this.disabled = true;
+
+                try {
+                    // Scrape current experience bullets from DOM
+                    const expCards = document.querySelectorAll('.timeline-card--blue');
+                    const experience = Array.from(expCards).map(card => {
+                        const title = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
+                        const company = card.querySelector('.timeline-card__sub')?.textContent.trim() || '';
+                        const duration = card.querySelector('.timeline-card__date')?.textContent.trim() || '';
+                        const bullets = Array.from(card.querySelectorAll('.bullet-text')).map(b => b.textContent.trim());
+                        return { title, company, duration, description: bullets };
+                    });
+
+                    // Scrape current project bullets from DOM
+                    const projCards = document.querySelectorAll('.timeline-card--green');
+                    const projects = Array.from(projCards).map(card => {
+                        const title = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
+                        const bullets = Array.from(card.querySelectorAll('.bullet-text')).map(b => b.textContent.trim());
+                        return { title, description: bullets };
+                    });
+
+                    // Scrape education from DOM
+                    const eduCards = document.querySelectorAll('.timeline-card--purple');
+                    const education = Array.from(eduCards).map(card => {
+                        const institution = card.querySelector('.timeline-card__title')?.textContent.trim() || '';
+                        const degree = card.querySelector('.timeline-card__sub')?.textContent.trim() || '';
+                        const location = card.querySelector('.timeline-card__location')?.textContent.replace('Location:', '').trim() || '';
+                        const year = card.querySelector('.timeline-card__date')?.textContent.trim() || '';
+                        return { institution, degree, location, year };
+                    });
+
+                    // Sync summary back
+                    const summaryEl = document.getElementById('summaryText');
+                    if (summaryEl) {
+                        resumeData.summary = summaryEl.textContent.trim();
+                    }
+
+                    const jobDescriptionText = {{ job_description | default('') | tojson | safe }};
+                    
+                    const payload = {
+                        ...resumeData,
+                        experience: experience,
+                        projects: projects,
+                        education: education,
+                        job_description: jobDescriptionText
+                    };
+
+                    const response = await fetch('/api/generate-cover-letter', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    const data = await response.json();
+
+                    if (!response.ok) throw new Error(data.error || "Failed to generate cover letter");
+
+                    const container = document.getElementById('coverLetterContainer');
+                    const output = document.getElementById('coverLetterOutput');
+                    const meta = document.getElementById('coverLetterMeta');
+                    
+                    output.value = data.cover_letter;
+                    if (meta) {
+                        var words = data.cover_letter.trim() ? data.cover_letter.trim().split(/\s+/).length : 0;
+                        meta.textContent = words + ' words · ' + data.cover_letter.length + ' chars';
+                    }
+                    container.style.display = 'block';
+                    showToast('Tailored cover letter drafted!', 'success');
+                    
+                } catch (err) {
+                    showToast("Error: " + err.message, "error");
+                } finally {
+                    this.textContent = 'Regenerate Cover Letter ✨';
+                    this.disabled = false;
+                }
+            });
+            
+            document.getElementById('copyCoverLetterBtn').addEventListener('click', function() {
+                const output = document.getElementById('coverLetterOutput');
+                if (navigator.clipboard) {
+                    navigator.clipboard.writeText(output.value);
+                } else {
+                    output.select();
+                    document.execCommand('copy');
+                }
+                const originalText = this.textContent;
+                this.textContent = 'Copied!';
+                showToast('Cover letter copied to clipboard', 'success');
+                setTimeout(() => this.textContent = originalText, 2000);
+            });
+
+            document.getElementById('downloadCoverLetterBtn').addEventListener('click', function() {
+                const output = document.getElementById('coverLetterOutput');
+                const blob = new Blob([output.value], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'Tailored_Cover_Letter.txt';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                showToast('Cover letter downloaded as .TXT', 'success');
+            });
+        }
+    </script>
+
+    {% endblock %}
