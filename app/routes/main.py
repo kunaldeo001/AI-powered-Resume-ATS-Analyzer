@@ -24,6 +24,9 @@ from app.services.role_ats_scorer import score_role_specific_ats
 from app.services.bullet_rewriter import rewrite_bullet
 from app.services.cover_letter import generate_cover_letter
 from app.services.pdf_generator import generate_ats_pdf
+from app.services.impact_analyzer import analyze_impact
+from app.services.interview_prep import generate_interview_questions
+from app.services.ats_scorer import ATS_MAX_POINTS
 from app.utils.helpers import extract_skills_from_keywords, clean_keywords
 from app.models.db import (
     create_user,
@@ -37,6 +40,114 @@ main_bp = Blueprint("main", __name__)
 
 ALLOWED_EXTENSIONS = {"pdf", "docx", "txt"}
 MAX_FILE_BYTES = 5 * 1024 * 1024  # 5MB
+
+
+def _score_band_and_class(score: int) -> tuple[str, str]:
+    if score >= 80:
+        return "Excellent", "excellent"
+    if score >= 60:
+        return "Good", "good"
+    if score >= 40:
+        return "Needs Work", "fair"
+    return "Poor", "poor"
+
+
+def _humanize_breakdown(breakdown: dict) -> dict:
+    breakdown_labels = {
+        "contact_info": "Contact Information",
+        "contact": "Contact Information",
+        "skills_section": "Skills",
+        "skills": "Skills",
+        "education_section": "Education",
+        "education": "Education",
+        "experience_section": "Work Experience",
+        "experience": "Work Experience",
+        "action_verbs": "Action Verbs & Keywords",
+        "keywords": "Action Verbs & Keywords",
+        "action_keywords": "Action Verbs & Keywords",
+        "action_verbs_keywords": "Action Verbs & Keywords",
+        "length": "Resume Length",
+        "resume_length": "Resume Length",
+    }
+    breakdown_display = {}
+    for k, v in breakdown.items():
+        label = breakdown_labels.get(k.lower(), k.replace("_", " ").title())
+        total_possible = ATS_MAX_POINTS.get(k.lower(), 20)
+        breakdown_display[label] = {
+            "earned": v,
+            "total": total_possible,
+        }
+    return breakdown_display
+
+
+def _reconstruct_resume_text(data: dict) -> str:
+    """Reconstruct plain resume text from edited dashboard JSON for live rescoring."""
+    parts = []
+    for key in ("name", "email", "phone", "linkedin", "github"):
+        val = str(data.get(key, "") or "").strip()
+        if val and val.lower() != "not detected":
+            parts.append(val)
+
+    summary = str(data.get("summary", "") or "").strip()
+    if summary:
+        parts.extend(["Summary", summary])
+
+    skills = data.get("skills") or []
+    if skills:
+        parts.extend(["Technical Skills", ", ".join(str(s) for s in skills if s)])
+
+    experience = data.get("experience") or []
+    if experience:
+        parts.append("Work Experience")
+        for exp in experience:
+            if not isinstance(exp, dict):
+                continue
+            header = " ".join(
+                str(exp.get(k, "") or "").strip()
+                for k in ("title", "company", "duration")
+                if exp.get(k)
+            )
+            if header:
+                parts.append(header)
+            desc = exp.get("description") or []
+            if isinstance(desc, str):
+                parts.append(f"- {desc}")
+            elif isinstance(desc, list):
+                for b in desc:
+                    if str(b).strip():
+                        parts.append(f"- {str(b).strip()}")
+
+    projects = data.get("projects") or []
+    if projects:
+        parts.append("Projects")
+        for proj in projects:
+            if not isinstance(proj, dict):
+                continue
+            if proj.get("title"):
+                parts.append(str(proj["title"]).strip())
+            desc = proj.get("description") or []
+            if isinstance(desc, str):
+                parts.append(f"- {desc}")
+            elif isinstance(desc, list):
+                for b in desc:
+                    if str(b).strip():
+                        parts.append(f"- {str(b).strip()}")
+
+    education = data.get("education") or []
+    if education:
+        parts.append("Education")
+        for edu in education:
+            if not isinstance(edu, dict):
+                continue
+            line = " ".join(
+                str(edu.get(k, "") or "").strip()
+                for k in ("degree", "institution", "location", "year")
+                if edu.get(k)
+            )
+            if line:
+                parts.append(line)
+
+    return "\n".join(parts)
 
 
 def allowed_file(filename: str) -> bool:
@@ -136,58 +247,64 @@ def history():
         return redirect(url_for("main.signin"))
 
     analyses = get_user_analyses(user_id=user_id, limit=30)
-    return render_template("history.html", analyses=analyses)
+    scores = [a.get("score", 0) for a in analyses if isinstance(a.get("score"), (int, float))]
+    matches = [a.get("match_score") for a in analyses if isinstance(a.get("match_score"), (int, float))]
+    history_stats = {
+        "total": len(analyses),
+        "avg_score": round(sum(scores) / len(scores)) if scores else 0,
+        "best_score": max(scores) if scores else 0,
+        "latest_match": matches[0] if matches else None,
+    }
+    return render_template("history.html", analyses=analyses, history_stats=history_stats)
 
 
 @main_bp.route("/analyse", methods=["POST"])
 def analyse():
-
-    # Validate upload
-    if "resume" not in request.files:
-        return render_template("index.html",
-                               error="No file was uploaded.")
-
-    file = request.files["resume"]
-
-    if not file or file.filename == "":
-        return render_template("index.html",
-                               error="Please select a file.")
-
-    if not allowed_file(file.filename):
-        return render_template(
-            "index.html",
-            error="Unsupported file type. Upload a PDF, DOCX, or TXT."
-        )
-
-    # Read once to check size before saving
-    file_bytes = file.read()
-    if len(file_bytes) > MAX_FILE_BYTES:
-        return render_template("index.html",
-                               error="File exceeds 5MB limit.")
-
+    file = request.files.get("resume")
+    pasted_text = request.form.get("resume_text", "").strip()
     job_description = request.form.get("job_description", "").strip()
 
-    # Save to temp file
-    filename_safe = secure_filename(file.filename)
-    suffix = "." + filename_safe.rsplit(".", 1)[1].lower()
-    tmp = tempfile.NamedTemporaryFile(
-        delete=False, suffix=suffix
-    )
-    tmp.write(file_bytes)
-    tmp.flush()
-    tmp.close()
-    tmp_path = tmp.name
+    tmp_path = None
+    filename_safe = "Pasted_Resume.txt"
+
+    if file and file.filename:
+        if not allowed_file(file.filename):
+            return render_template(
+                "index.html",
+                error="Unsupported file type. Upload a PDF, DOCX, or TXT."
+            )
+
+        file_bytes = file.read()
+        if len(file_bytes) > MAX_FILE_BYTES:
+            return render_template("index.html",
+                                   error="File exceeds 5MB limit.")
+
+        filename_safe = secure_filename(file.filename)
+        suffix = "." + filename_safe.rsplit(".", 1)[1].lower()
+        tmp = tempfile.NamedTemporaryFile(
+            delete=False, suffix=suffix
+        )
+        tmp.write(file_bytes)
+        tmp.flush()
+        tmp.close()
+        tmp_path = tmp.name
+    elif not pasted_text:
+        return render_template("index.html",
+                               error="Please upload a resume file or paste your resume text.")
 
     try:
-        # Parse text (uses pdfplumber->pdfminer->PyPDF2 chain)
-        resume_text = extract_text(tmp_path)
+        if tmp_path:
+            # Parse text (uses pdfplumber->pdfminer->PyPDF2 chain)
+            resume_text = extract_text(tmp_path)
+        else:
+            resume_text = pasted_text
 
         if not resume_text or len(resume_text.strip()) < 50:
             return render_template(
                 "index.html",
                 error=(
-                    "Could not extract readable text from this file. "
-                    "Try saving as a different format."
+                    "Could not extract enough readable text (minimum 50 characters). "
+                    "Try saving as a different format or pasting fuller resume text."
                 )
             )
 
@@ -283,44 +400,9 @@ def analyse():
         # Disabled server-side chart generation (causes deadlocks and unused in frontend)
         chart_paths = {}
         
-        # Score band
-        if score >= 80:
-            score_band, score_class = "Excellent", "excellent"
-        elif score >= 60:
-            score_band, score_class = "Good", "good"
-        elif score >= 40:
-            score_band, score_class = "Needs Work", "fair"
-        else:
-            score_band, score_class = "Poor", "poor"
-
-        # Humanize breakdown keys
-        breakdown_labels = {
-            "contact_info": "Contact Information",
-            "contact": "Contact Information",
-            "skills_section": "Skills",
-            "skills": "Skills",
-            "education_section": "Education",
-            "education": "Education",
-            "experience_section": "Work Experience",
-            "experience": "Work Experience",
-            "action_verbs": "Action Verbs & Keywords",
-            "keywords": "Action Verbs & Keywords",
-            "action_keywords": "Action Verbs & Keywords",
-            "length": "Resume Length",
-            "resume_length": "Resume Length",
-        }
-        # Define the exact max points for each ATS section to avoid hardcoding
-        from app.services.ats_scorer import ATS_MAX_POINTS
-        max_points_map = ATS_MAX_POINTS
-
-        breakdown_display = {}
-        for k, v in breakdown.items():
-            label = breakdown_labels.get(k.lower(), k.replace("_", " ").title())
-            total_possible = max_points_map.get(k.lower(), 20)
-            breakdown_display[label] = {
-                "earned": v,
-                "total": total_possible
-            }
+        # Score band & humanized breakdown
+        score_band, score_class = _score_band_and_class(score)
+        breakdown_display = _humanize_breakdown(breakdown)
 
         word_count = len(resume_text.split())
 
@@ -328,6 +410,7 @@ def analyse():
         formatting_result = score_formatting(resume_text)
         readability_result = score_readability(resume_text)
         industry_result = detect_industry(resume_text)
+        impact_result = analyze_impact(resume_text)
 
         section_feedback = generate_section_feedback(
             text=resume_text,
@@ -366,7 +449,7 @@ def analyse():
 
     finally:
         # Always delete temp file; never persist user data.
-        if os.path.exists(tmp_path):
+        if tmp_path and os.path.exists(tmp_path):
             os.unlink(tmp_path)
 
     if session.get("user_id") and is_db_available():
@@ -412,6 +495,7 @@ def analyse():
         formatting_result=formatting_result,
         readability_result=readability_result,
         industry_result=industry_result,
+        impact_result=impact_result,
         section_feedback=section_feedback,
         role_ats=role_ats,
         keyword_gaps=keyword_gaps,
@@ -468,3 +552,52 @@ def api_generate_cover_letter():
         traceback.print_exc()
         print(f"[Cover Letter Route Error] {e}")
         return jsonify({"error": "Failed to generate Cover Letter"}), 500
+
+
+@main_bp.route("/api/interview-questions", methods=["POST"])
+def api_interview_questions():
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "Missing resume profile data"}), 400
+
+    job_description = str(data.get("job_description", "") or "")
+    try:
+        questions = generate_interview_questions(data, job_description)
+        return jsonify({"questions": questions})
+    except Exception as e:
+        print(f"[Interview Prep Route Error] {e}")
+        return jsonify({"error": "Failed to generate interview questions"}), 500
+
+
+@main_bp.route("/api/rescore", methods=["POST"])
+def api_rescore():
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "Missing resume data"}), 400
+
+    reconstructed_text = _reconstruct_resume_text(data)
+    if not reconstructed_text.strip():
+        return jsonify({"error": "Resume content is empty"}), 400
+
+    ats_entities = {
+        "name": data.get("name", ""),
+        "email": data.get("email", ""),
+        "phone": data.get("phone", ""),
+        "skills": data.get("skills", []),
+        "experience": data.get("experience", []),
+        "education": data.get("education", []),
+    }
+    ats_result = calculate_ats_score(reconstructed_text, entities=ats_entities)
+    score = ats_result.get("score", 0)
+    score_band, score_class = _score_band_and_class(score)
+    breakdown_display = _humanize_breakdown(ats_result.get("breakdown", {}))
+    impact_result = analyze_impact(reconstructed_text)
+
+    return jsonify({
+        "score": score,
+        "score_band": score_band,
+        "score_class": score_class,
+        "breakdown": breakdown_display,
+        "word_count": len(reconstructed_text.split()),
+        "impact": impact_result,
+    })
