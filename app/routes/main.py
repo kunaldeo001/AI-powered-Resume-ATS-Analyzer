@@ -1,0 +1,470 @@
+from flask import (
+    Blueprint, render_template, request, session, redirect, url_for, jsonify, send_file
+)
+import os
+import tempfile
+from werkzeug.utils import secure_filename
+from werkzeug.security import generate_password_hash, check_password_hash
+from concurrent.futures import ThreadPoolExecutor
+
+from app.services.parser import extract_text
+from app.services.hf_client import extract_entities, extract_name_fallback
+from app.services.ats_scorer import calculate_ats_score
+from app.services.matcher import match_resume_to_job
+from app.services.jd_review import generate_jd_review
+from app.services.experience_extractor import (
+    extract_work_experience, extract_education
+)
+from app.services.formatting_scorer import score_formatting
+from app.services.readability_scorer import score_readability
+from app.services.industry_detector import detect_industry
+from app.services.section_feedback import generate_section_feedback
+from app.services.keyword_gap import categorise_keyword_gaps
+from app.services.role_ats_scorer import score_role_specific_ats
+from app.services.bullet_rewriter import rewrite_bullet
+from app.services.cover_letter import generate_cover_letter
+from app.services.pdf_generator import generate_ats_pdf
+from app.utils.helpers import extract_skills_from_keywords, clean_keywords
+from app.models.db import (
+    create_user,
+    get_user_by_email,
+    save_analysis,
+    get_user_analyses,
+    is_db_available,
+)
+
+main_bp = Blueprint("main", __name__)
+
+ALLOWED_EXTENSIONS = {"pdf", "docx", "txt"}
+MAX_FILE_BYTES = 5 * 1024 * 1024  # 5MB
+
+
+def allowed_file(filename: str) -> bool:
+    return (
+        "." in filename
+        and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+    )
+
+
+@main_bp.route("/")
+def index():
+    return render_template("index.html")
+
+
+@main_bp.route("/signup", methods=["GET", "POST"])
+def signup():
+    if request.method == "GET":
+        return render_template("signup.html")
+
+    if not is_db_available():
+        return render_template(
+            "signup.html",
+            error="Database is not configured. Set MONGO_URI first.",
+        )
+
+    full_name = request.form.get("fullname", "").strip()
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+    confirm_password = request.form.get("confirm_password", "")
+
+    if not full_name or not email or not password:
+        return render_template("signup.html", error="All fields are required.")
+
+    if len(password) < 4:
+        return render_template(
+            "signup.html",
+            error="Password must be at least 4 characters long.",
+        )
+
+    if password != confirm_password:
+        return render_template("signup.html", error="Passwords do not match.")
+
+    user_doc, create_error = create_user(
+        full_name=full_name,
+        email=email,
+        password_hash=generate_password_hash(password),
+    )
+    if create_error:
+        return render_template("signup.html", error=create_error)
+
+    session["user_id"] = str(user_doc["_id"])
+    session["user_name"] = user_doc.get("full_name", "")
+    session["user_email"] = user_doc.get("email", "")
+    return redirect(url_for("main.index"))
+
+
+@main_bp.route("/signin", methods=["GET", "POST"])
+def signin():
+    if request.method == "GET":
+        return render_template("signin.html")
+
+    if not is_db_available():
+        return render_template(
+            "signin.html",
+            error="Database is not configured. Set MONGO_URI first.",
+        )
+
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+
+    if not email or not password:
+        return render_template("signin.html", error="Email and password are required.")
+
+    user_doc = get_user_by_email(email)
+    if not user_doc:
+        return render_template("signin.html", error="No account found for this email.")
+
+    if not check_password_hash(user_doc.get("password_hash", ""), password):
+        return render_template("signin.html", error="Incorrect password.")
+
+    session["user_id"] = str(user_doc["_id"])
+    session["user_name"] = user_doc.get("full_name", "")
+    session["user_email"] = user_doc.get("email", "")
+    return redirect(url_for("main.index"))
+
+
+@main_bp.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("main.index"))
+
+
+@main_bp.route("/history")
+def history():
+    user_id = session.get("user_id")
+    if not user_id:
+        return redirect(url_for("main.signin"))
+
+    analyses = get_user_analyses(user_id=user_id, limit=30)
+    return render_template("history.html", analyses=analyses)
+
+
+@main_bp.route("/analyse", methods=["POST"])
+def analyse():
+
+    # Validate upload
+    if "resume" not in request.files:
+        return render_template("index.html",
+                               error="No file was uploaded.")
+
+    file = request.files["resume"]
+
+    if not file or file.filename == "":
+        return render_template("index.html",
+                               error="Please select a file.")
+
+    if not allowed_file(file.filename):
+        return render_template(
+            "index.html",
+            error="Unsupported file type. Upload a PDF, DOCX, or TXT."
+        )
+
+    # Read once to check size before saving
+    file_bytes = file.read()
+    if len(file_bytes) > MAX_FILE_BYTES:
+        return render_template("index.html",
+                               error="File exceeds 5MB limit.")
+
+    job_description = request.form.get("job_description", "").strip()
+
+    # Save to temp file
+    filename_safe = secure_filename(file.filename)
+    suffix = "." + filename_safe.rsplit(".", 1)[1].lower()
+    tmp = tempfile.NamedTemporaryFile(
+        delete=False, suffix=suffix
+    )
+    tmp.write(file_bytes)
+    tmp.flush()
+    tmp.close()
+    tmp_path = tmp.name
+
+    try:
+        # Parse text (uses pdfplumber->pdfminer->PyPDF2 chain)
+        resume_text = extract_text(tmp_path)
+
+        if not resume_text or len(resume_text.strip()) < 50:
+            return render_template(
+                "index.html",
+                error=(
+                    "Could not extract readable text from this file. "
+                    "Try saving as a different format."
+                )
+            )
+
+        # Step 2 + 3: Run entity extraction and experience extraction in parallel
+        # extract_entities hits Gemini/HF API (slow)
+        # extract_education is regex-based (fast) and included in experience extraction
+        # Running together saves ~2-3 seconds
+        entities_result = None
+        work_experience = None
+        
+        executor = ThreadPoolExecutor(max_workers=2)
+        entities_future = executor.submit(extract_entities, resume_text)
+        experience_future = executor.submit(extract_work_experience, resume_text)
+        
+        try:
+            entities_result = entities_future.result(timeout=90)
+        except Exception as e:
+            print(f"[Analyse] Entity extraction failed: {e}")
+            entities_result = {"name": None, "email": "", "phone": "", "skills": []}
+        
+        try:
+            work_experience = experience_future.result(timeout=30)
+        except Exception as e:
+            print(f"[Analyse] Experience extraction failed: {e}")
+            work_experience = []
+            
+        executor.shutdown(wait=False)
+        
+        name = entities_result.get("name")
+        if not name or str(name).strip().lower() == "not detected":
+            name = extract_name_fallback(resume_text)
+        email = entities_result.get("email", "")
+        phone = entities_result.get("phone", "")
+        summary = entities_result.get("summary", "")
+        
+        import re
+        github_match = re.search(r'(https?://(?:www\.)?github\.com/[A-Za-z0-9_-]+)', resume_text, re.IGNORECASE)
+        github = github_match.group(1) if github_match else ""
+
+        linkedin_match = re.search(r'(https?://(?:www\.|[a-z]{2}\.)?linkedin\.com/in/[A-Za-z0-9_-]+)', resume_text, re.IGNORECASE)
+        linkedin = linkedin_match.group(1) if linkedin_match else ""
+
+        raw_keywords = entities_result.get("skills", [])
+
+        # Skills and keyword cleanup
+        extracted_skills = extract_skills_from_keywords(raw_keywords)
+        extracted_keywords = clean_keywords(raw_keywords)
+
+        # Experience extraction fallback
+        extracted_experience = entities_result.get("experience")
+        if extracted_experience is not None and isinstance(extracted_experience, list):
+            work_experience = extracted_experience
+
+        # Education extraction
+        extracted_education = entities_result.get("education", [])
+        if extracted_education and isinstance(extracted_education[0], dict):
+            education = extracted_education
+        else:
+            education = extract_education(resume_text)
+
+        # Certificates & Projects extraction
+        certificates = entities_result.get("certificates", [])
+        projects = entities_result.get("projects", [])
+
+        # ATS scoring (6 sections, total 100)
+        ats_entities = {
+            "name": name,
+            "email": email,
+            "phone": phone,
+            "skills": extracted_skills,
+            "experience": work_experience,
+            "education": education,
+        }
+        ats_result = calculate_ats_score(resume_text, entities=ats_entities)
+        score = ats_result.get("score", 0)
+        breakdown = ats_result.get("breakdown", {})
+        suggestions = ats_result.get("suggestions", [])
+
+        # Job match analysis
+        job_match = None
+        job_review = None
+        if job_description:
+            job_match = match_resume_to_job(
+                resume_text, job_description
+            )
+            job_review = generate_jd_review(
+                resume_text=resume_text,
+                job_description=job_description,
+                job_match=job_match,
+                extracted_skills=extracted_skills,
+            )
+        
+        # Disabled server-side chart generation (causes deadlocks and unused in frontend)
+        chart_paths = {}
+        
+        # Score band
+        if score >= 80:
+            score_band, score_class = "Excellent", "excellent"
+        elif score >= 60:
+            score_band, score_class = "Good", "good"
+        elif score >= 40:
+            score_band, score_class = "Needs Work", "fair"
+        else:
+            score_band, score_class = "Poor", "poor"
+
+        # Humanize breakdown keys
+        breakdown_labels = {
+            "contact_info": "Contact Information",
+            "contact": "Contact Information",
+            "skills_section": "Skills",
+            "skills": "Skills",
+            "education_section": "Education",
+            "education": "Education",
+            "experience_section": "Work Experience",
+            "experience": "Work Experience",
+            "action_verbs": "Action Verbs & Keywords",
+            "keywords": "Action Verbs & Keywords",
+            "action_keywords": "Action Verbs & Keywords",
+            "length": "Resume Length",
+            "resume_length": "Resume Length",
+        }
+        # Define the exact max points for each ATS section to avoid hardcoding
+        from app.services.ats_scorer import ATS_MAX_POINTS
+        max_points_map = ATS_MAX_POINTS
+
+        breakdown_display = {}
+        for k, v in breakdown.items():
+            label = breakdown_labels.get(k.lower(), k.replace("_", " ").title())
+            total_possible = max_points_map.get(k.lower(), 20)
+            breakdown_display[label] = {
+                "earned": v,
+                "total": total_possible
+            }
+
+        word_count = len(resume_text.split())
+
+        # New analysis features
+        formatting_result = score_formatting(resume_text)
+        readability_result = score_readability(resume_text)
+        industry_result = detect_industry(resume_text)
+
+        section_feedback = generate_section_feedback(
+            text=resume_text,
+            ats_breakdown=breakdown,
+            work_experience=work_experience,
+            education=education,
+            extracted_skills=extracted_skills,
+        )
+        
+        # Role-specific ATS (only if JD provided)
+        role_ats = None
+        if job_description:
+            role_ats = score_role_specific_ats(
+                resume_text=resume_text,
+                job_description=job_description,
+                base_ats_score=score,
+            )
+
+        # Keyword gap categories (only if JD + job_match)
+        keyword_gaps = None
+        if job_match and job_description:
+            missing_for_gaps = []
+            if job_review and job_review.get("missing_skills"):
+                missing_for_gaps = job_review.get("missing_skills")
+            else:
+                missing_for_gaps = job_match.get("missing_keywords", [])
+                
+            current_score = (job_review or {}).get("match_score") or job_match.get("match_score", 0)
+
+            keyword_gaps = categorise_keyword_gaps(
+                resume_text=resume_text,
+                job_description=job_description,
+                current_missing=missing_for_gaps,
+                current_score=current_score,
+            )
+
+    finally:
+        # Always delete temp file; never persist user data.
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+
+    if session.get("user_id") and is_db_available():
+        save_analysis(
+            user_id=session.get("user_id"),
+            analysis_payload={
+                "filename": filename_safe,
+                "score": score,
+                "score_band": score_band,
+                "score_class": score_class,
+                "word_count": word_count,
+                "job_description_provided": bool(job_description),
+                "match_score": (
+                    (job_match or {}).get("match_score") if job_match else None
+                ),
+            },
+        )
+
+    return render_template(
+        "result.html",
+        filename=filename_safe,
+        score=score,
+        score_band=score_band,
+        score_class=score_class,
+        breakdown=breakdown_display,
+        suggestions=suggestions,
+        name=name,
+        email=email,
+        phone=phone,
+        summary=summary,
+        github=github,
+        linkedin=linkedin,
+        extracted_skills=extracted_skills,
+        extracted_keywords=extracted_keywords,
+        work_experience=work_experience,
+        education=education,
+        certificates=certificates,
+        projects=projects,
+        job_match=job_match,
+        chart_paths=chart_paths,
+        word_count=word_count,
+        job_description=job_description,
+        formatting_result=formatting_result,
+        readability_result=readability_result,
+        industry_result=industry_result,
+        section_feedback=section_feedback,
+        role_ats=role_ats,
+        keyword_gaps=keyword_gaps,
+        job_review=job_review,
+    )
+
+
+@main_bp.route("/api/rewrite-bullet", methods=["POST"])
+def api_rewrite_bullet():
+    data = request.get_json()
+    if not data or "bullet" not in data:
+        return jsonify({"error": "Missing bullet text"}), 400
+    
+    variations = rewrite_bullet(data["bullet"])
+    return jsonify({"variations": variations})
+
+
+@main_bp.route("/api/download-ats-pdf", methods=["POST"])
+def api_download_ats_pdf():
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "Missing resume data"}), 400
+    
+    
+    try:
+        pdf_path = generate_ats_pdf(data)
+        return send_file(
+            pdf_path,
+            as_attachment=True,
+            download_name="ATS_Optimized_Resume.pdf",
+            mimetype="application/pdf"
+        )
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"[PDF Gen Error] {e}")
+        return jsonify({"error": "Failed to generate PDF"}), 500
+
+@main_bp.route("/api/generate-cover-letter", methods=["POST"])
+def api_generate_cover_letter():
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "Missing data"}), 400
+        
+    job_description = data.get("job_description", "")
+    if not job_description:
+        return jsonify({"error": "Job description is required to generate a cover letter."}), 400
+        
+    try:
+        cover_letter = generate_cover_letter(data, job_description)
+        return jsonify({"cover_letter": cover_letter})
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"[Cover Letter Route Error] {e}")
+        return jsonify({"error": "Failed to generate Cover Letter"}), 500
