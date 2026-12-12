@@ -1,6 +1,4 @@
 <div align="center">
-  <img src="banner.png" alt="ResumeInsight — AI-Powered Resume & ATS Analyzer by Kunal Deo" width="100%">
-
   <h1>AI-Powered Resume &amp; ATS Analyzer (ResumeInsight)</h1>
   <p><strong>Created &amp; Maintained by <a href="https://github.com/kunaldeo001">Kunal Deo</a></strong></p>
 
@@ -158,7 +156,6 @@ Open **`http://localhost:5000`** in your browser.
 ├── .env.example                     # Environment variable template
 ├── vercel.json                      # Vercel deployment configuration
 ├── LICENSE                          # MIT License (Copyright © 2026 Kunal Deo)
-├── banner.png                       # Repository banner
 ├── app/
 │   ├── __init__.py                  # App factory, OAuth & DB initialization
 │   ├── models/
