@@ -146,7 +146,10 @@
                     <textarea name="resume_text" id="resumeTextInput" class="textarea" rows="8"
                         placeholder="Paste your full resume text here (contact info, summary, skills, experience, education)..."></textarea>
                     <div class="jd-toolbar">
-                        <span class="jd-presets__label">No file needed — instant text analysis</span>
+                        <div class="jd-presets">
+                            <button type="button" class="jd-preset-btn" id="loadSampleResumeBtn">Load Sample Resume</button>
+                            <button type="button" class="jd-preset-btn" id="clearSampleResumeBtn">Clear</button>
+                        </div>
                         <span class="jd-counter" id="resumeTextCounter">0 words · 0 chars</span>
                     </div>
                 </div>
@@ -270,8 +273,50 @@ const modeUploadBtn = document.getElementById('modeUploadBtn');
 const modePasteBtn = document.getElementById('modePasteBtn');
 const resumeTextInput = document.getElementById('resumeTextInput');
 const resumeTextCounter = document.getElementById('resumeTextCounter');
+const loadSampleResumeBtn = document.getElementById('loadSampleResumeBtn');
+const clearSampleResumeBtn = document.getElementById('clearSampleResumeBtn');
 const jobDescEl = document.getElementById('jobDesc');
 const jdCounterEl = document.getElementById('jdCounter');
+
+const SAMPLE_RESUME_TEXT = `Kunal Deo
+dev.profile@example.com | +91 9876543210
+https://github.com/kunaldeo001 | https://linkedin.com/in/kunaldeo
+
+Summary
+Full-Stack Software Engineer with 3+ years of experience building scalable Python, Flask, React, and AI-powered microservices.
+
+Technical Skills
+Python, Flask, JavaScript, TypeScript, React, MongoDB, PostgreSQL, Redis, Docker, AWS, Git, REST APIs
+
+Work Experience
+Software Engineer at CloudTech Systems (Jan 2023 - Present)
+- Engineered REST APIs in Python and Flask reducing p95 latency by 42% across 50k+ daily users.
+- Automated CI/CD pipelines with Docker and GitHub Actions, saving 6 hours per week in release overhead.
+- Led team of 4 engineers to deploy Redis caching, lowering database load by 35% and saving $18k annually.
+
+Projects
+AI-Powered Resume ATS Analyzer
+- Built a multi-layer Gemini and Llama-3 resume evaluation platform with interactive Chart.js analytics and PDF export.
+
+Education
+B.Tech in Computer Science and Engineering, National Institute of Technology, 2022`;
+
+function updateResumeTextCounter() {
+    var val = resumeTextInput.value.trim();
+    var words = val ? val.split(/\s+/).length : 0;
+    resumeTextCounter.textContent = words + ' words · ' + resumeTextInput.value.length + ' chars';
+}
+
+loadSampleResumeBtn.addEventListener('click', function() {
+    resumeTextInput.value = SAMPLE_RESUME_TEXT;
+    updateResumeTextCounter();
+    showToast('Sample resume loaded — click Analyse Resume to test!', 'success');
+});
+
+clearSampleResumeBtn.addEventListener('click', function() {
+    resumeTextInput.value = '';
+    updateResumeTextCounter();
+});
 
 modeUploadBtn.addEventListener('click', function() {
     modeUploadBtn.classList.add('input-mode-btn--active');
@@ -290,11 +335,7 @@ modePasteBtn.addEventListener('click', function() {
     resumeInput.value = '';
 });
 
-resumeTextInput.addEventListener('input', function() {
-    var val = this.value.trim();
-    var words = val ? val.split(/\s+/).length : 0;
-    resumeTextCounter.textContent = words + ' words · ' + this.value.length + ' chars';
-});
+resumeTextInput.addEventListener('input', updateResumeTextCounter);
 
 function renderSelectedFile(file) {
     if (!file) return;
