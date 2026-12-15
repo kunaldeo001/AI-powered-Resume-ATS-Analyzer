@@ -33,9 +33,10 @@
 ## ✨ Key Features
 
 - **6-Part ATS Readiness Score (`0–100`)**: Animated conic progress ring, Radar Chart, and detailed category breakdown.
-- **Dual Input Mode (File Upload + Paste Text)**: Drag-and-drop `.pdf`, `.docx`, or `.txt` files (up to `5 MB`) via a resilient `pdfplumber` → `pdfminer.six` → `PyPDF2` extraction chain, or switch to **Paste Text** for instant analysis without a file.
-- **Quantified Impact & Action Verb Audit**: Measures numeric metrics (`%`, currency values, `2x`/`10x` multipliers, scale numbers), strong action verbs, quantified bullet ratio, and flags weak passive phrases (e.g., *"responsible for"*, *"worked on"*) with actionable upgrades.
-- **Live ATS Re-Score Simulator**: Edit contact details, summary, skills, or bullet points inline (or apply AI rewrites) and click **Recalculate Score** (`POST /api/rescore`) to refresh your ATS score, breakdown bars, impact audit, and Radar Chart in real time.
+- **Dual Input Mode (File Upload + Paste Text)**: Drag-and-drop `.pdf`, `.docx`, or `.txt` files (up to `5 MB`) via a resilient `pdfplumber` → `pdfminer.six` → `PyPDF2` extraction chain, or switch to **Paste Text** (with a 1-click **Load Sample Resume** preset) for instant analysis without a file.
+- **Quantified Impact & Action Verb Audit**: Measures numeric metrics (`%`, currency values, `2x`/`10x` multipliers, scale numbers), strong action verbs, repeated bullet-opener verbs, quantified bullet ratio, and weak passive phrases with actionable upgrades.
+- **Skill Domain Taxonomy & Career Breadth**: Automatically groups skills into domains (`Languages`, `Frontend & UI`, `Backend & APIs`, `Databases & Caching`, `Cloud & DevOps`, `AI / ML & Data`, `Tools & Testing`) with a stack breadth score.
+- **Live ATS Re-Score & Version Comparison**: Edit details or apply AI rewrites inline, click **Recalculate Score** (`POST /api/rescore`), and view a **Before vs. After Edit Comparison** (`POST /api/compare-resumes`) showing exact ATS and Impact deltas live.
 - **AI Interview Prep Studio**: Generates 6 customized interview questions across **Technical**, **Project Deep-Dive**, **Behavioral**, and **Role Alignment** categories with answer strategies and live category filtering.
 - **Job Description Benchmarking & Keyword Gap Analysis**:
   - Match score, matched vs. missing skills, and role-specific ATS adjustment
@@ -170,8 +171,10 @@ Open **`http://localhost:5000`** in your browser.
 │   │   ├── hf_client.py             # Gemini + HF Llama-3 client & fallback heuristics
 │   │   ├── parser.py                # PDF / DOCX / TXT parsing + hyperlink extraction
 │   │   ├── ats_scorer.py            # 6-part ATS scoring engine
-│   │   ├── impact_analyzer.py       # Quantified metrics & weak-phrase auditor
+│   │   ├── impact_analyzer.py       # Quantified metrics, repeated-verb & weak-phrase auditor
 │   │   ├── interview_prep.py        # AI interview question generator
+│   │   ├── skill_taxonomy.py        # Domain-based skill categorization & breadth scoring
+│   │   ├── resume_comparator.py     # Before/after version comparison engine
 │   │   ├── matcher.py               # Resume-to-JD matching
 │   │   ├── experience_extractor.py  # Work & education extraction
 │   │   ├── formatting_scorer.py     # Formatting audit
@@ -209,6 +212,7 @@ Open **`http://localhost:5000`** in your browser.
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/` | Home page with file upload, paste-text mode, and JD presets |
+| `GET` | `/health` | Service health check (DB, Gemini, and Hugging Face status) |
 | `GET` / `POST` | `/signup` | User registration |
 | `GET` / `POST` | `/signin` | User sign-in |
 | `GET` | `/auth/login/google` | Google OAuth login redirect |
@@ -218,6 +222,7 @@ Open **`http://localhost:5000`** in your browser.
 | `POST` | `/analyse` | Analyze uploaded resume (`resume`) or pasted text (`resume_text`) with optional `job_description` |
 | `POST` | `/api/rewrite-bullet` | Generate 3 STAR-method AI variations for a bullet or summary |
 | `POST` | `/api/rescore` | Recalculate ATS score, breakdown, and impact metrics from edited JSON |
+| `POST` | `/api/compare-resumes` | Compare baseline vs. updated resume snapshots and compute score deltas |
 | `POST` | `/api/interview-questions` | Generate 6 tailored interview questions and strategies |
 | `POST` | `/api/download-ats-pdf` | Build and download a single-column ATS-optimized PDF |
 | `POST` | `/api/generate-cover-letter` | Draft a tailored cover letter from resume profile and JD |
