@@ -151,3 +151,4 @@ def generate_interview_questions(
                 print(f"[Interview Prep] HF fallback failed: {hf_exc}")
 
     return _fallback_questions(resume_data, job_description)
+

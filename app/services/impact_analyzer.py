@@ -37,6 +37,7 @@ def analyze_impact(resume_text: str) -> Dict[str, Any]:
             "metrics_found": [],
             "metrics_count": 0,
             "strong_verbs": [],
+            "repeated_verbs": [],
             "weak_phrases": [],
             "bullet_count": 0,
             "quantified_bullets": 0,
@@ -56,14 +57,19 @@ def analyze_impact(resume_text: str) -> Dict[str, Any]:
                 seen_metrics.add(key)
                 metrics_found.append(cleaned)
 
-    # 2. Strong action verbs (word-boundary match)
-    strong_verbs = sorted(
-        {
-            verb.title()
-            for verb in ACTION_VERBS
-            if re.search(rf'\b{re.escape(verb)}\b', text_lower)
-        }
-    )
+    # 2. Strong action verbs (word-boundary match) + repetition check
+    verb_counts: Dict[str, int] = {}
+    for verb in ACTION_VERBS:
+        matches = re.findall(rf'\b{re.escape(verb)}\b', text_lower)
+        if matches:
+            verb_counts[verb.title()] = len(matches)
+
+    strong_verbs = sorted(verb_counts.keys())
+    repeated_verbs = [
+        {"verb": verb, "count": count}
+        for verb, count in sorted(verb_counts.items(), key=lambda item: (-item[1], item[0]))
+        if count >= 3
+    ]
 
     # 3. Weak / passive phrases with actionable replacement hints
     weak_phrases = []
@@ -110,8 +116,10 @@ def analyze_impact(resume_text: str) -> Dict[str, Any]:
         "metrics_found": metrics_found[:12],
         "metrics_count": len(metrics_found),
         "strong_verbs": strong_verbs[:15],
+        "repeated_verbs": repeated_verbs[:6],
         "weak_phrases": weak_phrases,
         "bullet_count": bullet_count,
         "quantified_bullets": quantified_bullets,
         "quantified_ratio": quantified_ratio,
     }
+
