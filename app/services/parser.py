@@ -7,6 +7,19 @@ from werkzeug.utils import secure_filename
 from app.utils.helpers import clean_text
 
 
+def _clean_extracted_lines(raw_text: str) -> str:
+    """Normalize PDF extracted text lines while preserving bullet symbols."""
+    if not raw_text:
+        return ""
+    cleaned_lines = []
+    for line in raw_text.splitlines():
+        line = re.sub(r'[^\w\s.,;:\'"@()\-#/=&?+%$₹€£•*▪◦]', '', line).strip()
+        line = re.sub(r'\s+', ' ', line).strip()
+        if line:
+            cleaned_lines.append(line)
+    return "\n".join(cleaned_lines)
+
+
 def parse_pdf(file):
     """
     Extract text from PDF file.
@@ -57,34 +70,14 @@ def parse_pdf(file):
                     text_parts.append(line_text)
 
         full_text = "\n".join(text_parts)
-        if not full_text:
-            return ""
-
-        cleaned_lines = []
-        for line in full_text.splitlines():
-            line = re.sub(r'[^\w\s.,;:\'"@()\-#/=&?+]', '', line).strip()
-            line = re.sub(r'\s+', ' ', line).strip()
-            if line:
-                cleaned_lines.append(line)
-
-        return "\n".join(cleaned_lines)
+        return _clean_extracted_lines(full_text)
 
     except Exception as e:
         try:
             from pdfminer.high_level import extract_text as pdfminer_extract_text
 
             text = pdfminer_extract_text(io.BytesIO(pdf_bytes))
-            if not text:
-                return ""
-
-            cleaned_lines = []
-            for line in text.splitlines():
-                line = re.sub(r'[^\w\s.,;:\'"@()\-#/=&?+]', '', line).strip()
-                line = re.sub(r'\s+', ' ', line).strip()
-                if line:
-                    cleaned_lines.append(line)
-
-            return "\n".join(cleaned_lines)
+            return _clean_extracted_lines(text)
         except Exception as e2:
             try:
                 # Last-resort fallback
@@ -94,17 +87,7 @@ def parse_pdf(file):
                     page_text = page.extract_text()
                     if page_text:
                         text += page_text + "\n"
-                if not text:
-                    return ""
-
-                cleaned_lines = []
-                for line in text.splitlines():
-                    line = re.sub(r'[^\w\s.,;:\'"@()\-#/=&?+]', '', line).strip()
-                    line = re.sub(r'\s+', ' ', line).strip()
-                    if line:
-                        cleaned_lines.append(line)
-
-                return "\n".join(cleaned_lines)
+                return _clean_extracted_lines(text)
             except Exception as e3:
                 raise ValueError(
                     f"Could not parse PDF: {str(e)} | Fallback error: {str(e2)} | PyPDF2 error: {str(e3)}"
