@@ -40,6 +40,7 @@
 </div>
 
 <div class="tab-panel tab-panel--active" id="tab-ats">
+    <div id="comparisonPanel" class="compare-card" style="display: none;"></div>
     <div class="ats-layout">
 
         <div class="score-card">
@@ -236,6 +237,17 @@
             </div>
         </div>
 
+        {% if impact_result.repeated_verbs %}
+        <div class="card" style="margin-top: 1rem;">
+            <h3 class="card-title" style="color: var(--accent-light);">Repeated Action Verbs (Diversify Openers)</h3>
+            <div class="pill-wrap">
+                {% for rv in impact_result.repeated_verbs %}
+                <span class="pill pill--keyword">{{ rv.verb }} (×{{ rv.count }})</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
         {% if impact_result.weak_phrases %}
         <div class="card" style="margin-top: 1rem;">
             <h3 class="card-title" style="color: var(--amber);">Weak Phrases to Upgrade</h3>
@@ -378,7 +390,10 @@
     <div class="card">
         {% if extracted_skills %}
         <div class="skills-toolbar">
-            <input type="text" id="skillsFilter" class="skills-search" placeholder="Filter skills (e.g. Python, Docker)..." aria-label="Filter technical skills"/>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <input type="text" id="skillsFilter" class="skills-search" placeholder="Filter skills (e.g. Python, Docker)..." aria-label="Filter technical skills"/>
+                <span class="kbd-hint" title="Press Ctrl+K or Cmd+K to search skills">⌘K</span>
+            </div>
             <button type="button" id="copySkillsBtn" class="btn btn--outline" style="padding: 0.35rem 0.75rem; font-size: 0.75rem;">Copy All Skills</button>
         </div>
         <div class="pill-wrap" id="skillsPillWrap">
@@ -390,6 +405,30 @@
         <p class="empty-msg">No recognised skills detected.</p>
         {% endif %}
     </div>
+
+    {% if skill_taxonomy and skill_taxonomy.domains %}
+    <h2 class="section-title">
+        Skill Domain Breakdown
+        <span class="tab__badge" style="color: var(--accent-light); border-color: var(--accent-border);">
+            {{ skill_taxonomy.profile_label }} · Breadth {{ skill_taxonomy.breadth_score }}/100
+        </span>
+    </h2>
+    <div class="domain-grid">
+        {% for domain, items in skill_taxonomy.domains.items() %}
+        <div class="domain-card">
+            <div class="domain-card__header">
+                <span class="domain-card__title">{{ domain }}</span>
+                <span class="domain-card__count">{{ items | length }}</span>
+            </div>
+            <div class="pill-wrap">
+                {% for item in items %}
+                <span class="pill pill--keyword">{{ item }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
 
     <h2 class="section-title">Extracted Keywords</h2>
     <div class="card">
@@ -1166,6 +1205,30 @@
             };
         }
 
+        // Baseline snapshot for Before/After comparison
+        const baselineSnapshot = {
+            score: {{ score | tojson | safe }},
+            impact_score: {{ (impact_result.impact_score if impact_result else 0) | tojson | safe }},
+            word_count: {{ word_count | tojson | safe }},
+            skills: {{ extracted_skills | tojson | safe }},
+            breakdown: {{ breakdown | tojson | safe }}
+        };
+
+        // Keyboard shortcuts: Ctrl/Cmd+K focuses Skills Filter, Esc closes popups
+        document.addEventListener('keydown', function (e) {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                const entitiesTab = document.querySelector('.tab[data-tab="entities"]');
+                if (entitiesTab) entitiesTab.click();
+                const filter = document.getElementById('skillsFilter');
+                if (filter) setTimeout(() => filter.focus(), 40);
+            } else if (e.key === 'Escape') {
+                document.querySelectorAll('.rewrite-ui').forEach(el => el.remove());
+                const comp = document.getElementById('comparisonPanel');
+                if (comp && comp.style.display !== 'none') comp.style.display = 'none';
+            }
+        });
+
         // Live ATS Re-score after inline edits or AI bullet rewrites
         const rescoreBtn = document.getElementById('rescoreBtn');
         if (rescoreBtn) {
@@ -1231,6 +1294,40 @@
                     if (data.impact) {
                         if (impScoreEl) impScoreEl.textContent = data.impact.impact_score + '/100';
                         if (impCountEl) impCountEl.textContent = String(data.impact.metrics_count);
+                    }
+
+                    // Compare baseline vs updated version
+                    const updatedSnapshot = {
+                        score: data.score,
+                        impact_score: data.impact ? data.impact.impact_score : 0,
+                        word_count: data.word_count,
+                        skills: payload.skills || [],
+                        breakdown: data.breakdown || {}
+                    };
+                    const cmpRes = await fetch('/api/compare-resumes', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ baseline: baselineSnapshot, updated: updatedSnapshot })
+                    });
+                    if (cmpRes.ok) {
+                        const cmp = await cmpRes.json();
+                        const compPanel = document.getElementById('comparisonPanel');
+                        if (compPanel) {
+                            const fmtDelta = (d) => (d > 0 ? '+' + d : String(d));
+                            const scoreClr = cmp.score_delta > 0 ? 'var(--green)' : (cmp.score_delta < 0 ? 'var(--red)' : 'var(--text-muted)');
+                            const impClr = cmp.impact_delta > 0 ? 'var(--green)' : (cmp.impact_delta < 0 ? 'var(--red)' : 'var(--text-muted)');
+                            compPanel.innerHTML =
+                                '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">' +
+                                  '<h3 class="card-title" style="margin:0;">Before vs. After Edit Comparison</h3>' +
+                                  '<button type="button" class="btn btn--outline" style="padding:0.25rem 0.65rem;font-size:0.74rem;" onclick="document.getElementById(\'comparisonPanel\').style.display=\'none\'">Dismiss</button>' +
+                                '</div>' +
+                                '<div class="compare-metrics-row">' +
+                                  '<div class="compare-stat"><div class="compare-stat__label">ATS Score</div><div class="compare-stat__value">' + cmp.before_score + ' → ' + cmp.after_score + ' <span style="color:' + scoreClr + ';font-size:0.9rem;">(' + fmtDelta(cmp.score_delta) + ')</span></div></div>' +
+                                  '<div class="compare-stat"><div class="compare-stat__label">Impact Score</div><div class="compare-stat__value">' + cmp.before_impact + ' → ' + cmp.after_impact + ' <span style="color:' + impClr + ';font-size:0.9rem;">(' + fmtDelta(cmp.impact_delta) + ')</span></div></div>' +
+                                  '<div class="compare-stat"><div class="compare-stat__label">Word Count</div><div class="compare-stat__value">' + cmp.before_words + ' → ' + cmp.after_words + '</div></div>' +
+                                '</div>';
+                            compPanel.style.display = 'block';
+                        }
                     }
 
                     showToast('ATS Score updated: ' + data.score + '/100 (' + data.score_band + ')', 'success');
