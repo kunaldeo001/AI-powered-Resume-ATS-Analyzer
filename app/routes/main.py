@@ -26,6 +26,8 @@ from app.services.cover_letter import generate_cover_letter
 from app.services.pdf_generator import generate_ats_pdf
 from app.services.impact_analyzer import analyze_impact
 from app.services.interview_prep import generate_interview_questions
+from app.services.skill_taxonomy import categorize_skills
+from app.services.resume_comparator import compare_resume_versions
 from app.services.ats_scorer import ATS_MAX_POINTS
 from app.utils.helpers import extract_skills_from_keywords, clean_keywords
 from app.models.db import (
@@ -160,6 +162,16 @@ def allowed_file(filename: str) -> bool:
 @main_bp.route("/")
 def index():
     return render_template("index.html")
+
+
+@main_bp.route("/health")
+def health():
+    return jsonify({
+        "status": "ok",
+        "db_available": is_db_available(),
+        "gemini_configured": bool(os.getenv("GEMINI_API_KEY")),
+        "hf_configured": bool(os.getenv("HF_API_KEY")),
+    })
 
 
 @main_bp.route("/signup", methods=["GET", "POST"])
@@ -411,6 +423,7 @@ def analyse():
         readability_result = score_readability(resume_text)
         industry_result = detect_industry(resume_text)
         impact_result = analyze_impact(resume_text)
+        skill_taxonomy = categorize_skills(extracted_skills)
 
         section_feedback = generate_section_feedback(
             text=resume_text,
@@ -496,6 +509,7 @@ def analyse():
         readability_result=readability_result,
         industry_result=industry_result,
         impact_result=impact_result,
+        skill_taxonomy=skill_taxonomy,
         section_feedback=section_feedback,
         role_ats=role_ats,
         keyword_gaps=keyword_gaps,
@@ -600,4 +614,15 @@ def api_rescore():
         "breakdown": breakdown_display,
         "word_count": len(reconstructed_text.split()),
         "impact": impact_result,
+        "skill_taxonomy": categorize_skills(data.get("skills", [])),
     })
+
+
+@main_bp.route("/api/compare-resumes", methods=["POST"])
+def api_compare_resumes():
+    data = request.get_json()
+    if not data or "baseline" not in data or "updated" not in data:
+        return jsonify({"error": "Both 'baseline' and 'updated' snapshots are required"}), 400
+
+    comparison = compare_resume_versions(data["baseline"], data["updated"])
+    return jsonify(comparison)

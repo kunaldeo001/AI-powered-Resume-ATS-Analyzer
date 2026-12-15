@@ -48,4 +48,11 @@ def create_app():
 	from app.models.db import init_db
 	init_db(app)
 
+	@app.after_request
+	def add_security_headers(response):
+		response.headers.setdefault("X-Content-Type-Options", "nosniff")
+		response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+		response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+		return response
+
 	return app
