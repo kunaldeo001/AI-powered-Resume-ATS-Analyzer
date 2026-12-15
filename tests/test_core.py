@@ -45,6 +45,20 @@ readability_scorer = _load_module("app.services.readability_scorer", "app/servic
 formatting_scorer = _load_module("app.services.formatting_scorer", "app/services/formatting_scorer.py")
 industry_detector = _load_module("app.services.industry_detector", "app/services/industry_detector.py")
 interview_prep = _load_module("app.services.interview_prep", "app/services/interview_prep.py")
+skill_taxonomy = _load_module("app.services.skill_taxonomy", "app/services/skill_taxonomy.py")
+resume_comparator = _load_module("app.services.resume_comparator", "app/services/resume_comparator.py")
+
+for mod_name, attrs in [("PyPDF2", {"PdfReader": object}), ("docx", {"Document": object})]:
+    if mod_name not in sys.modules:
+        try:
+            __import__(mod_name)
+        except ImportError:
+            stub = types.ModuleType(mod_name)
+            for k, v in attrs.items():
+                setattr(stub, k, v)
+            sys.modules[mod_name] = stub
+
+parser = _load_module("app.services.parser", "app/services/parser.py")
 
 
 SAMPLE_RESUME = """
@@ -125,6 +139,51 @@ class TestCoreServices(unittest.TestCase):
         self.assertIn("score", readability)
         self.assertIn("passes", formatting)
         self.assertIn("primary", industry)
+
+    def test_impact_analyzer_repeated_verbs(self):
+        rep_text = (
+            "- Built API gateway.\n"
+            "- Built dashboard UI.\n"
+            "- Built auth service.\n"
+        )
+        result = impact_analyzer.analyze_impact(rep_text)
+        repeated = {item["verb"]: item["count"] for item in result["repeated_verbs"]}
+        self.assertEqual(repeated.get("Built"), 3)
+
+    def test_skill_taxonomy_categorization(self):
+        skills = ["Python", "React", "Flask", "MongoDB", "Docker", "PyTorch", "Git"]
+        res = skill_taxonomy.categorize_skills(skills)
+        self.assertGreaterEqual(res["domain_count"], 5)
+        self.assertIn("Languages", res["domains"])
+        self.assertIn("Cloud & DevOps", res["domains"])
+        self.assertEqual(res["profile_label"], "Full-Stack / Cross-Domain")
+
+    def test_resume_comparator_deltas(self):
+        baseline = {
+            "score": 68,
+            "impact_score": 50,
+            "word_count": 280,
+            "skills": ["Python", "Flask"],
+            "breakdown": {"Skills": {"earned": 12, "total": 20}},
+        }
+        updated = {
+            "score": 84,
+            "impact_score": 78,
+            "word_count": 410,
+            "skills": ["Python", "Flask", "Docker"],
+            "breakdown": {"Skills": {"earned": 18, "total": 20}},
+        }
+        diff = resume_comparator.compare_resume_versions(baseline, updated)
+        self.assertEqual(diff["score_delta"], 16)
+        self.assertEqual(diff["impact_delta"], 28)
+        self.assertEqual(diff["added_skills"], ["Docker"])
+        self.assertEqual(diff["category_deltas"][0]["delta"], 6)
+
+    def test_parser_preserves_bullets(self):
+        raw = "Experience\n• Built scalable API   with   Flask\n▪ Reduced latency by 30%"
+        cleaned = parser._clean_extracted_lines(raw)
+        self.assertIn("• Built scalable API with Flask", cleaned)
+        self.assertIn("▪ Reduced latency by 30%", cleaned)
 
 
 if __name__ == "__main__":
