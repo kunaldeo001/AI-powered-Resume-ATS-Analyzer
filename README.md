@@ -51,9 +51,10 @@
 - **Cyber-Glass UI & Live Theme Switcher**:
   - Midnight Obsidian glassmorphic dark UI with **3 live color themes** (`Obsidian Violet-Cyan`, `Cyber Emerald-Teal`, `Solar Crimson-Amber`) persisted in `localStorage`
   - Non-blocking toast notifications, interactive skill search/filter, and animated progress overlay
+- **Priority Action Roadmap**: Interactive fix checklist on the results page ranking high-impact resume improvements by estimated point gain (`High`, `Medium`, `Quick Win`).
 - **User Accounts & History Insights**:
   - Email/password authentication and **Google OAuth** backed by **MongoDB**
-  - Saved ATS history with summary KPI cards and a **Chart.js Score Progression** chart
+  - Saved ATS history with summary KPI cards, a **Chart.js Score Progression** chart, filename search, band filter, and **CSV Export**
 
 ---
 
@@ -175,6 +176,7 @@ Open **`http://localhost:5000`** in your browser.
 │   │   ├── interview_prep.py        # AI interview question generator
 │   │   ├── skill_taxonomy.py        # Domain-based skill categorization & breadth scoring
 │   │   ├── resume_comparator.py     # Before/after version comparison engine
+│   │   ├── roadmap_generator.py     # Ranked Priority Fix Roadmap generator
 │   │   ├── matcher.py               # Resume-to-JD matching
 │   │   ├── experience_extractor.py  # Work & education extraction
 │   │   ├── formatting_scorer.py     # Formatting audit

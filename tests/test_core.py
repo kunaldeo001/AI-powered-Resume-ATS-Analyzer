@@ -59,6 +59,9 @@ for mod_name, attrs in [("PyPDF2", {"PdfReader": object}), ("docx", {"Document":
             sys.modules[mod_name] = stub
 
 parser = _load_module("app.services.parser", "app/services/parser.py")
+roadmap_generator = _load_module("app.services.roadmap_generator", "app/services/roadmap_generator.py")
+matcher = _load_module("app.services.matcher", "app/services/matcher.py")
+role_ats_scorer = _load_module("app.services.role_ats_scorer", "app/services/role_ats_scorer.py")
 
 
 SAMPLE_RESUME = """
@@ -184,6 +187,24 @@ class TestCoreServices(unittest.TestCase):
         cleaned = parser._clean_extracted_lines(raw)
         self.assertIn("• Built scalable API with Flask", cleaned)
         self.assertIn("▪ Reduced latency by 30%", cleaned)
+
+    def test_priority_roadmap_ordering_and_gains(self):
+        breakdown = {
+            "Contact Information": {"earned": 13, "total": 20},
+            "Skills": {"earned": 12, "total": 20},
+        }
+        impact = {"metrics_count": 1, "weak_phrases": [{"phrase": "worked on", "suggestion": "Built"}], "repeated_verbs": []}
+        roadmap = roadmap_generator.generate_priority_roadmap(breakdown, impact_result=impact, word_count=220)
+        self.assertGreaterEqual(len(roadmap), 3)
+        self.assertEqual(roadmap[0]["priority"], "High")
+        self.assertGreater(roadmap[0]["estimated_gain"], 0)
+
+    def test_role_ats_word_boundary_matching(self):
+        resume_txt = "Developed capital investment dashboard using digital analytics."
+        jd_txt = "Seeking engineer skilled in api and git workflows."
+        res = role_ats_scorer.score_role_specific_ats(resume_txt, jd_txt, base_ats_score=60)
+        self.assertNotIn("api", res["matched_jd_kw"])
+        self.assertNotIn("git", res["matched_jd_kw"])
 
 
 if __name__ == "__main__":
