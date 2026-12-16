@@ -1,4 +1,4 @@
-from flask import Flask
+from flask import Flask, jsonify, render_template, request
 from dotenv import load_dotenv
 import os
 import tempfile
@@ -54,5 +54,23 @@ def create_app():
 		response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
 		response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
 		return response
+
+	@app.errorhandler(413)
+	def request_entity_too_large(_err):
+		if request.path.startswith("/api/"):
+			return jsonify({"error": "Payload exceeds maximum allowed size (5MB)."}), 413
+		return render_template("index.html", error="Uploaded file exceeds the 5MB limit."), 413
+
+	@app.errorhandler(404)
+	def not_found(_err):
+		if request.path.startswith("/api/"):
+			return jsonify({"error": "Endpoint not found."}), 404
+		return render_template("index.html", error="The requested page was not found."), 404
+
+	@app.errorhandler(500)
+	def internal_error(_err):
+		if request.path.startswith("/api/"):
+			return jsonify({"error": "Internal server error."}), 500
+		return render_template("index.html", error="An unexpected error occurred. Please try again."), 500
 
 	return app

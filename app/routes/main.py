@@ -28,6 +28,7 @@ from app.services.impact_analyzer import analyze_impact
 from app.services.interview_prep import generate_interview_questions
 from app.services.skill_taxonomy import categorize_skills
 from app.services.resume_comparator import compare_resume_versions
+from app.services.roadmap_generator import generate_priority_roadmap
 from app.services.ats_scorer import ATS_MAX_POINTS
 from app.utils.helpers import extract_skills_from_keywords, clean_keywords
 from app.models.db import (
@@ -460,6 +461,14 @@ def analyse():
                 current_score=current_score,
             )
 
+        priority_roadmap = generate_priority_roadmap(
+            breakdown=breakdown_display,
+            impact_result=impact_result,
+            readability_result=readability_result,
+            keyword_gaps=keyword_gaps,
+            word_count=word_count,
+        )
+
     finally:
         # Always delete temp file; never persist user data.
         if tmp_path and os.path.exists(tmp_path):
@@ -510,6 +519,7 @@ def analyse():
         industry_result=industry_result,
         impact_result=impact_result,
         skill_taxonomy=skill_taxonomy,
+        priority_roadmap=priority_roadmap,
         section_feedback=section_feedback,
         role_ats=role_ats,
         keyword_gaps=keyword_gaps,
@@ -606,15 +616,22 @@ def api_rescore():
     score_band, score_class = _score_band_and_class(score)
     breakdown_display = _humanize_breakdown(ats_result.get("breakdown", {}))
     impact_result = analyze_impact(reconstructed_text)
+    wc = len(reconstructed_text.split())
+    roadmap = generate_priority_roadmap(
+        breakdown=breakdown_display,
+        impact_result=impact_result,
+        word_count=wc,
+    )
 
     return jsonify({
         "score": score,
         "score_band": score_band,
         "score_class": score_class,
         "breakdown": breakdown_display,
-        "word_count": len(reconstructed_text.split()),
+        "word_count": wc,
         "impact": impact_result,
         "skill_taxonomy": categorize_skills(data.get("skills", [])),
+        "priority_roadmap": roadmap,
     })
 
 
