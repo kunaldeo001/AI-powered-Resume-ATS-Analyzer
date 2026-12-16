@@ -264,6 +264,35 @@
     </div>
     {% endif %}
 
+    <!-- ── Priority Action Roadmap ────────────────────── -->
+    {% if priority_roadmap %}
+    <div class="analysis-section">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+            <h2 class="section-title" style="margin-bottom: 0.75rem;">Priority Fix Roadmap</h2>
+            <span class="tab__badge" id="roadmapProgressBadge" style="color: var(--accent-light); border-color: var(--accent-border);">
+                0 / {{ priority_roadmap | length }} completed
+            </span>
+        </div>
+        <div class="roadmap-list" id="roadmapList">
+            {% for step in priority_roadmap %}
+            <label class="roadmap-item">
+                <input type="checkbox" class="roadmap-item__check" />
+                <div>
+                    <div class="roadmap-item__head">
+                        <span class="priority-pill {% if step.priority == 'High' %}priority-pill--high{% elif step.priority == 'Medium' %}priority-pill--medium{% else %}priority-pill--quick{% endif %}">
+                            {{ step.priority }}
+                        </span>
+                        <span class="roadmap-item__title">{{ step.title }}</span>
+                        <span class="gain-pill">+{{ step.estimated_gain }} pts</span>
+                    </div>
+                    <div class="roadmap-item__desc">{{ step.detail }}</div>
+                </div>
+            </label>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
 </div>
 
 <div class="tab-panel" id="tab-entities">
@@ -1204,6 +1233,28 @@
                 job_description: {{ job_description | default('') | tojson | safe }}
             };
         }
+
+        // Priority Fix Roadmap interactive checklist
+        (function initRoadmapChecklist() {
+            const list = document.getElementById('roadmapList');
+            const badge = document.getElementById('roadmapProgressBadge');
+            if (!list || !badge) return;
+            const checks = list.querySelectorAll('.roadmap-item__check');
+            function updateProgress() {
+                let done = 0;
+                checks.forEach(ch => {
+                    const row = ch.closest('.roadmap-item');
+                    if (ch.checked) {
+                        done += 1;
+                        if (row) row.classList.add('roadmap-item--done');
+                    } else if (row) {
+                        row.classList.remove('roadmap-item--done');
+                    }
+                });
+                badge.textContent = done + ' / ' + checks.length + ' completed';
+            }
+            checks.forEach(ch => ch.addEventListener('change', updateProgress));
+        })();
 
         // Baseline snapshot for Before/After comparison
         const baselineSnapshot = {

@@ -42,8 +42,22 @@
     </div>
     {% endif %}
 
+    <div class="history-toolbar">
+        <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
+            <input type="text" id="historySearch" class="skills-search" placeholder="Search by filename..." aria-label="Search history by filename"/>
+            <select id="historyBandFilter" class="history-select" aria-label="Filter by score band">
+                <option value="all">All Bands</option>
+                <option value="excellent">Excellent</option>
+                <option value="good">Good</option>
+                <option value="needs work">Needs Work</option>
+                <option value="poor">Poor</option>
+            </select>
+        </div>
+        <button type="button" id="exportHistoryCsvBtn" class="btn btn--outline" style="padding: 0.42rem 0.85rem; font-size: 0.78rem;">Export CSV</button>
+    </div>
+
     <div class="history-table-wrap">
-        <table class="history-table">
+        <table class="history-table" id="historyTable">
             <thead>
                 <tr>
                     <th>Date</th>
@@ -82,6 +96,58 @@
     </div>
     {% endif %}
 </section>
+
+{% if analyses %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    // Search, Band Filter & CSV Export
+    var searchInput = document.getElementById("historySearch");
+    var bandSelect = document.getElementById("historyBandFilter");
+    var table = document.getElementById("historyTable");
+    var exportBtn = document.getElementById("exportHistoryCsvBtn");
+
+    function filterRows() {
+        if (!table) return;
+        var q = (searchInput ? searchInput.value : "").trim().toLowerCase();
+        var band = (bandSelect ? bandSelect.value : "all").toLowerCase();
+        table.querySelectorAll("tbody tr").forEach(function (row) {
+            var fname = (row.cells[1]?.textContent || "").toLowerCase();
+            var rowBand = (row.cells[3]?.textContent || "").trim().toLowerCase();
+            var matchQuery = !q || fname.includes(q);
+            var matchBand = band === "all" || rowBand === band;
+            row.style.display = (matchQuery && matchBand) ? "" : "none";
+        });
+    }
+
+    if (searchInput) searchInput.addEventListener("input", filterRows);
+    if (bandSelect) bandSelect.addEventListener("change", filterRows);
+
+    if (exportBtn && table) {
+        exportBtn.addEventListener("click", function () {
+            var rows = Array.from(table.querySelectorAll("tr"))
+                .filter(function (r) { return r.style.display !== "none"; });
+            var csv = rows.map(function (r) {
+                return Array.from(r.cells).map(function (c) {
+                    return '"' + c.textContent.trim().replace(/"/g, '""') + '"';
+                }).join(",");
+            }).join("\n");
+            var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = "ResumeInsight_History.csv";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            if (typeof showToast === "function") {
+                showToast("History exported to CSV", "success");
+            }
+        });
+    }
+});
+</script>
+{% endif %}
 
 {% if analyses and analyses|length >= 2 %}
 <script>
