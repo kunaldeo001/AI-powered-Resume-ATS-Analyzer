@@ -29,8 +29,8 @@ def score_role_specific_ats(
     }
     """
     # Extract meaningful words from JD
-    # Strip stop words dynamically by frequency
-    stop_words = list(STOPWORDS)
+    # Strip stop words dynamically using O(1) set lookup
+    stop_words = set(STOPWORDS)
 
     # Extract words 3+ chars, not stop words
     jd_words = re.findall(r'\b[a-zA-Z][a-zA-Z0-9+#.]*\b',
@@ -47,11 +47,11 @@ def score_role_specific_ats(
         if count >= 1
     ]
 
-    # Match against resume
+    # Match against resume using word boundaries to prevent substring false positives
     resume_lower = resume_text.lower()
     matched = [
         kw for kw in jd_keywords
-        if kw in resume_lower
+        if re.search(rf'(?<!\w){re.escape(kw)}(?!\w)', resume_lower)
     ]
     coverage_pct = int(
         len(matched) / max(len(jd_keywords), 1) * 100
