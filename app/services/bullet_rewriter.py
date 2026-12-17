@@ -13,30 +13,38 @@ def _clean_json_text(text: str) -> str:
         cleaned = re.sub(r"\s*```$", "", cleaned)
     return cleaned.strip()
 
-def rewrite_bullet(bullet_text: str) -> List[str]:
+def rewrite_bullet(bullet_text: str, job_description: str = "") -> List[str]:
     """
-    Takes a single work experience or project bullet point and returns 3 high-impact
-    STAR method variations using Gemini.
+    Takes a single work experience or project bullet point (plus optional JD context)
+    and returns 3 high-impact STAR method variations using Gemini with HF fallback.
     """
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         # Fallback if no API key is available
         return [
-            f"Improved: {bullet_text}",
-            f"Optimized: {bullet_text}",
-            f"Successfully executed: {bullet_text}"
+            f"Engineered and optimized: {bullet_text}",
+            f"Spearheaded measurable improvements: {bullet_text}",
+            f"Delivered high-impact outcome: {bullet_text}"
         ]
+
+    jd_context = ""
+    if job_description and job_description.strip():
+        jd_context = (
+            "\nTarget Job Description Context (align terminology naturally where truthful):\n"
+            f"{job_description.strip()[:1200]}\n"
+        )
+
+    prompt = (
+        "You are an expert resume writer. The user provided a text from their resume (either a professional summary or a bullet point). "
+        "Rewrite it into 3 distinct, high-impact variations. If it is a bullet point, use the STAR method (Situation, Task, Action, Result) "
+        "and focus on strong action verbs and quantitative metrics. If it is a summary, make it engaging and professional. "
+        "Return ONLY a JSON array of exactly 3 strings. Do not include markdown formatting or explanations."
+        f"{jd_context}\n"
+        f"Original Text: {bullet_text}"
+    )
 
     try:
         client = genai.Client(api_key=api_key)
-        
-        prompt = (
-            "You are an expert resume writer. The user provided a text from their resume (either a professional summary or a bullet point). "
-            "Rewrite it into 3 distinct, high-impact variations. If it is a bullet point, use the STAR method (Situation, Task, Action, Result) "
-            "and focus on strong action verbs and quantitative metrics. If it is a summary, make it engaging and professional. "
-            "Return ONLY a JSON array of exactly 3 strings. Do not include markdown formatting or explanations.\n\n"
-            f"Original Text: {bullet_text}"
-        )
 
         response = client.models.generate_content(
             model=os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite"),
