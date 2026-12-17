@@ -25,11 +25,17 @@ def sanitize(text: Any) -> str:
         text = text.replace(k, v)
     return text.encode('latin-1', 'ignore').decode('latin-1')
 
-def generate_ats_pdf(data: Dict[str, Any]) -> str:
-    """
-    Generates a clean, single-column ATS-friendly PDF.
-    Returns the absolute file path to the generated PDF.
-    """
+def _truncate_to_width(pdf: ATSResumePDF, text: str, max_width: float = 130.0) -> str:
+    """Truncate text cleanly to fit within the target PDF cell width."""
+    if pdf.get_string_width(text) <= max_width:
+        return text
+    while pdf.get_string_width(text + "...") > max_width and len(text) > 0:
+        text = text[:-1]
+    return text + "..."
+
+
+def _build_ats_pdf(data: Dict[str, Any]) -> ATSResumePDF:
+    """Construct an ATS-friendly single-column FPDF instance from resume data."""
     pdf = ATSResumePDF()
     pdf.add_page()
     pdf.set_margins(left=12.7, top=12.7, right=12.7)
@@ -93,10 +99,7 @@ def generate_ats_pdf(data: Dict[str, Any]) -> str:
                 header_str += f" at {sanitize(company)}"
             
             # Truncate header if it's too long to avoid overlapping the date
-            if pdf.get_string_width(header_str) > 130:
-                while pdf.get_string_width(header_str + "...") > 130 and len(header_str) > 0:
-                    header_str = header_str[:-1]
-                header_str += "..."
+            header_str = _truncate_to_width(pdf, header_str, 130.0)
                     
             pdf.cell(140, 6, header_str, ln=False)
             
@@ -155,10 +158,7 @@ def generate_ats_pdf(data: Dict[str, Any]) -> str:
                 header_str += f", {deg}"
                 
             # Truncate header if it's too long to avoid overlapping the year
-            if pdf.get_string_width(header_str) > 130:
-                while pdf.get_string_width(header_str + "...") > 130 and len(header_str) > 0:
-                    header_str = header_str[:-1]
-                header_str += "..."
+            header_str = _truncate_to_width(pdf, header_str, 130.0)
                     
             pdf.cell(140, 6, header_str, ln=False)
             
@@ -183,7 +183,24 @@ def generate_ats_pdf(data: Dict[str, Any]) -> str:
             pdf.set_x(16)
             pdf.multi_cell(0, 4.5, f"- {sanitize(cert)}")
 
-    # Generate output
+    return pdf
+
+
+def generate_ats_pdf_bytes(data: Dict[str, Any]) -> bytes:
+    """Generate a single-column ATS-friendly PDF and return raw bytes in memory."""
+    pdf = _build_ats_pdf(data)
+    raw = pdf.output()
+    if isinstance(raw, (bytes, bytearray)):
+        return bytes(raw)
+    return str(raw).encode("latin-1")
+
+
+def generate_ats_pdf(data: Dict[str, Any]) -> str:
+    """
+    Generates a clean, single-column ATS-friendly PDF.
+    Returns the absolute file path to the generated PDF.
+    """
+    pdf = _build_ats_pdf(data)
     output_path = os.path.join(tempfile.gettempdir(), f"ATS_Resume_{uuid.uuid4().hex}.pdf")
     pdf.output(output_path)
     return output_path
