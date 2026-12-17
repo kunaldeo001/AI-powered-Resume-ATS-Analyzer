@@ -11,6 +11,7 @@
     <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
         <button id="rescoreBtn" class="btn btn--secondary" title="Recalculate ATS score after edits or rewrites">Recalculate Score</button>
         <button id="downloadPdfBtn" class="btn btn--primary" style="display: none;">Download ATS PDF</button>
+        <button id="exportMdBtn" class="btn btn--outline" title="Download edited resume as Markdown">Export .MD</button>
         <button id="editToggleBtn" class="btn btn--outline" onclick="toggleEditMode()" style="display: none;">Edit</button>
         <button id="exportJsonBtn" class="btn btn--outline" title="Export full analysis as JSON">Export JSON</button>
         <button type="button" class="btn btn--outline" onclick="window.print()" title="Print analysis report">Print</button>
@@ -431,8 +432,13 @@
             {% endfor %}
         </div>
         {% else %}
-        <p class="empty-msg">No recognised skills detected.</p>
+        <div class="pill-wrap" id="skillsPillWrap"></div>
+        <p class="empty-msg" id="emptySkillsMsg">No recognised skills detected.</p>
         {% endif %}
+        <div class="add-skill-bar" id="addSkillBar">
+            <input type="text" id="addSkillInput" class="skills-search" placeholder="Add a missing skill (e.g. Docker)..." aria-label="Add technical skill"/>
+            <button type="button" id="addSkillBtn" class="btn btn--outline" style="padding: 0.38rem 0.85rem; font-size: 0.78rem;">+ Add Skill</button>
+        </div>
     </div>
 
     {% if skill_taxonomy and skill_taxonomy.domains %}
@@ -1058,6 +1064,38 @@
                     }
                 });
             }
+
+            var addInput = document.getElementById('addSkillInput');
+            var addBtn = document.getElementById('addSkillBtn');
+            function addSkillPill() {
+                if (!addInput || !wrap) return;
+                var val = addInput.value.trim();
+                if (!val) return;
+                var exists = Array.from(wrap.querySelectorAll('.pill--skill'))
+                    .some(function (p) { return p.textContent.trim().toLowerCase() === val.toLowerCase(); });
+                if (exists) {
+                    showToast('Skill "' + val + '" is already listed', 'error');
+                    return;
+                }
+                var pill = document.createElement('span');
+                pill.className = 'pill pill--skill';
+                pill.textContent = val;
+                if (typeof isEditing !== 'undefined' && isEditing) {
+                    pill.contentEditable = "true";
+                }
+                wrap.appendChild(pill);
+                var emptyMsg = document.getElementById('emptySkillsMsg');
+                if (emptyMsg) emptyMsg.style.display = 'none';
+                addInput.value = '';
+                showToast('Added "' + val + '" — click Recalculate Score to update', 'success');
+            }
+            if (addBtn) addBtn.addEventListener('click', addSkillPill);
+            if (addInput) addInput.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addSkillPill();
+                }
+            });
         })();
 
         // Export JSON Report
@@ -1541,6 +1579,39 @@
             }
         });
 
+        // Export Markdown Resume (.md)
+        const exportMdBtn = document.getElementById('exportMdBtn');
+        if (exportMdBtn) {
+            exportMdBtn.addEventListener('click', async function () {
+                this.textContent = 'Exporting...';
+                this.disabled = true;
+                try {
+                    const payload = collectEditedProfile();
+                    const response = await fetch('/api/export-markdown', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error('Failed to export Markdown');
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.style.display = 'none';
+                    a.href = url;
+                    a.download = 'ATS_Optimized_Resume.md';
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    showToast('Resume Markdown (.md) exported!', 'success');
+                } catch (err) {
+                    showToast('Error exporting Markdown: ' + err.message, 'error');
+                } finally {
+                    this.textContent = 'Export .MD';
+                    this.disabled = false;
+                }
+            });
+        }
+
         // Handle Bullet Rewrite
         async function rewriteBullet(btn) {
             const container = btn.closest('.bullet-container');
@@ -1558,7 +1629,10 @@
                 const response = await fetch('/api/rewrite-bullet', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ bullet: originalText })
+                    body: JSON.stringify({
+                        bullet: originalText,
+                        job_description: {{ job_description | default('') | tojson | safe }}
+                    })
                 });
                 const data = await response.json();
 

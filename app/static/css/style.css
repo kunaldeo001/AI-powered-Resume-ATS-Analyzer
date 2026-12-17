@@ -3181,7 +3181,7 @@ body {
 .toast--error   { border-color: var(--red-border); }
 
 @media print {
-    .navbar, .footer, .tabs, .rewrite-btn, #editToggleBtn, #downloadPdfBtn, #rescoreBtn, #exportJsonBtn, .skills-toolbar {
+    .navbar, .footer, .tabs, .rewrite-btn, #editToggleBtn, #downloadPdfBtn, #exportMdBtn, #rescoreBtn, #exportJsonBtn, .skills-toolbar, #addSkillBar {
         display: none !important;
     }
     body { background: #fff !important; color: #111 !important; }
@@ -3604,4 +3604,14 @@ body {
     font-size: 0.8rem;
     padding: 0.42rem 0.7rem;
     outline: none;
+}
+
+.add-skill-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.9rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--border);
+    flex-wrap: wrap;
 }
