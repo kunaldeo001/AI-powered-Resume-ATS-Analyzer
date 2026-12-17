@@ -1,6 +1,7 @@
 from flask import (
     Blueprint, render_template, request, session, redirect, url_for, jsonify, send_file
 )
+import io
 import os
 import tempfile
 from werkzeug.utils import secure_filename
@@ -23,7 +24,8 @@ from app.services.keyword_gap import categorise_keyword_gaps
 from app.services.role_ats_scorer import score_role_specific_ats
 from app.services.bullet_rewriter import rewrite_bullet
 from app.services.cover_letter import generate_cover_letter
-from app.services.pdf_generator import generate_ats_pdf
+from app.services.pdf_generator import generate_ats_pdf_bytes
+from app.services.markdown_exporter import format_resume_markdown
 from app.services.impact_analyzer import analyze_impact
 from app.services.interview_prep import generate_interview_questions
 from app.services.skill_taxonomy import categorize_skills
@@ -533,7 +535,8 @@ def api_rewrite_bullet():
     if not data or "bullet" not in data:
         return jsonify({"error": "Missing bullet text"}), 400
     
-    variations = rewrite_bullet(data["bullet"])
+    job_description = str(data.get("job_description", "") or "")
+    variations = rewrite_bullet(data["bullet"], job_description=job_description)
     return jsonify({"variations": variations})
 
 
@@ -543,11 +546,10 @@ def api_download_ats_pdf():
     if not data:
         return jsonify({"error": "Missing resume data"}), 400
     
-    
     try:
-        pdf_path = generate_ats_pdf(data)
+        pdf_bytes = generate_ats_pdf_bytes(data)
         return send_file(
-            pdf_path,
+            io.BytesIO(pdf_bytes),
             as_attachment=True,
             download_name="ATS_Optimized_Resume.pdf",
             mimetype="application/pdf"
@@ -557,6 +559,21 @@ def api_download_ats_pdf():
         traceback.print_exc()
         print(f"[PDF Gen Error] {e}")
         return jsonify({"error": "Failed to generate PDF"}), 500
+
+
+@main_bp.route("/api/export-markdown", methods=["POST"])
+def api_export_markdown():
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "Missing resume data"}), 400
+
+    markdown_text = format_resume_markdown(data)
+    return send_file(
+        io.BytesIO(markdown_text.encode("utf-8")),
+        as_attachment=True,
+        download_name="ATS_Optimized_Resume.md",
+        mimetype="text/markdown; charset=utf-8",
+    )
 
 @main_bp.route("/api/generate-cover-letter", methods=["POST"])
 def api_generate_cover_letter():
