@@ -62,6 +62,9 @@ parser = _load_module("app.services.parser", "app/services/parser.py")
 roadmap_generator = _load_module("app.services.roadmap_generator", "app/services/roadmap_generator.py")
 matcher = _load_module("app.services.matcher", "app/services/matcher.py")
 role_ats_scorer = _load_module("app.services.role_ats_scorer", "app/services/role_ats_scorer.py")
+cache_utils = _load_module("app.utils.cache", "app/utils/cache.py")
+markdown_exporter = _load_module("app.services.markdown_exporter", "app/services/markdown_exporter.py")
+bullet_rewriter = _load_module("app.services.bullet_rewriter", "app/services/bullet_rewriter.py")
 
 
 SAMPLE_RESUME = """
@@ -205,6 +208,35 @@ class TestCoreServices(unittest.TestCase):
         res = role_ats_scorer.score_role_specific_ats(resume_txt, jd_txt, base_ats_score=60)
         self.assertNotIn("api", res["matched_jd_kw"])
         self.assertNotIn("git", res["matched_jd_kw"])
+
+    def test_cache_sha256_and_memory_roundtrip(self):
+        key = cache_utils.get_cache_key("ats", "sample payload")
+        self.assertTrue(key.startswith("ats:"))
+        self.assertEqual(len(key.split(":")[1]), 64)
+        cache_utils.set_cached_json(key, {"score": 91}, expire_seconds=60)
+        loaded = cache_utils.get_cached_json(key)
+        self.assertEqual(loaded, {"score": 91})
+
+    def test_markdown_exporter_formatting(self):
+        md = markdown_exporter.format_resume_markdown({
+            "name": "Kunal Deo",
+            "email": "dev.profile@example.com",
+            "skills": ["Python", "Flask"],
+            "experience": [{"title": "Engineer", "company": "Acme", "duration": "2024", "description": ["Built API"]}],
+        })
+        self.assertIn("# Kunal Deo", md)
+        self.assertIn("## Technical Skills", md)
+        self.assertIn("- Built API", md)
+
+    def test_bullet_rewriter_fallback_with_jd(self):
+        old_key = os.environ.pop("GEMINI_API_KEY", None)
+        try:
+            variations = bullet_rewriter.rewrite_bullet("Built backend services", job_description="Python Flask")
+            self.assertEqual(len(variations), 3)
+            self.assertTrue(all("Built backend services" in v for v in variations))
+        finally:
+            if old_key is not None:
+                os.environ["GEMINI_API_KEY"] = old_key
 
 
 if __name__ == "__main__":

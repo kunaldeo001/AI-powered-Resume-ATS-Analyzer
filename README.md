@@ -45,9 +45,9 @@
 - **AI Bullet Rewriter & Tailored Cover Letter Studio**:
   - 1-click **Rewrite ✨** STAR-method variations for experience, project, and summary bullets
   - Gemini-powered tailored cover letter generator with word/char counter, copy to clipboard, and `.txt` export
-- **ATS PDF & Structured Report Export**:
-  - Generate and download a clean single-column **ATS-Optimized PDF** (`fpdf2`)
-  - Export complete analysis results as **JSON** or print cleanly
+- **ATS PDF, Markdown & Structured Report Export**:
+  - Stream and download a clean single-column **ATS-Optimized PDF** (`fpdf2`) with zero temporary file leaks
+  - Export your edited resume as clean **Markdown (`.md`)** (`POST /api/export-markdown`), **JSON**, or print cleanly
 - **Cyber-Glass UI & Live Theme Switcher**:
   - Midnight Obsidian glassmorphic dark UI with **3 live color themes** (`Obsidian Violet-Cyan`, `Cyber Emerald-Teal`, `Solar Crimson-Amber`) persisted in `localStorage`
   - Non-blocking toast notifications, interactive skill search/filter, and animated progress overlay
@@ -186,9 +186,10 @@ Open **`http://localhost:5000`** in your browser.
 │   │   ├── role_ats_scorer.py       # Role-specific ATS adjustment
 │   │   ├── section_feedback.py      # Per-section actionable feedback
 │   │   ├── jd_review.py             # Job description review generator
-│   │   ├── bullet_rewriter.py       # AI bullet variation generator
+│   │   ├── bullet_rewriter.py       # JD-aware AI bullet variation generator
 │   │   ├── cover_letter.py          # AI tailored cover letter generator
-│   │   └── pdf_generator.py         # Single-column ATS PDF generator
+│   │   ├── markdown_exporter.py     # Clean Markdown resume exporter
+│   │   └── pdf_generator.py         # Single-column ATS PDF generator (in-memory & file)
 │   ├── templates/
 │   │   ├── base.html                # Layout, live theme switcher, toast & loading overlay
 │   │   ├── index.html               # Hero, file/text toggle, drag-and-drop & JD presets
@@ -201,7 +202,7 @@ Open **`http://localhost:5000`** in your browser.
 │   │   └── favicon.png
 │   └── utils/
 │       ├── __init__.py
-│       ├── cache.py                 # Redis caching helpers
+│       ├── cache.py                 # SHA-256 Redis + in-memory TTL cache helpers
 │       └── helpers.py               # File validation & skill/keyword cleanup
 └── tests/
     └── test_core.py                 # Unit tests for ATS, impact, interview & formatting services
@@ -226,7 +227,8 @@ Open **`http://localhost:5000`** in your browser.
 | `POST` | `/api/rescore` | Recalculate ATS score, breakdown, and impact metrics from edited JSON |
 | `POST` | `/api/compare-resumes` | Compare baseline vs. updated resume snapshots and compute score deltas |
 | `POST` | `/api/interview-questions` | Generate 6 tailored interview questions and strategies |
-| `POST` | `/api/download-ats-pdf` | Build and download a single-column ATS-optimized PDF |
+| `POST` | `/api/download-ats-pdf` | Build and stream a single-column ATS-optimized PDF |
+| `POST` | `/api/export-markdown` | Export edited resume profile as a formatted `.md` file |
 | `POST` | `/api/generate-cover-letter` | Draft a tailored cover letter from resume profile and JD |
 
 ---
