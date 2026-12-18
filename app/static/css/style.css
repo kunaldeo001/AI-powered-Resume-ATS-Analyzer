@@ -3615,3 +3615,60 @@ body {
     border-top: 1px solid var(--border);
     flex-wrap: wrap;
 }
+
+.pill--clickable {
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pill--clickable:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px var(--red-dim);
+}
+
+.btn--danger-ghost {
+    background: transparent;
+    color: var(--red);
+    border: 1px solid var(--red-border);
+    padding: 0.25rem 0.6rem;
+    font-size: 0.74rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.btn--danger-ghost:hover {
+    background: var(--red-dim);
+}
+
+.password-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.password-wrap .form-input {
+    padding-right: 4rem;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 0.65rem;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.2rem 0.45rem;
+}
+
+.password-toggle:hover {
+    color: var(--accent-light);
+}
+
+.password-match-hint {
+    font-size: 0.74rem;
+    margin-top: 0.3rem;
+    min-height: 1.1em;
+}

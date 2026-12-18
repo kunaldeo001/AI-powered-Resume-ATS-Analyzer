@@ -25,8 +25,11 @@
 
             <div class="form-group">
                 <label class="form-label" for="password">Password</label>
-                <input type="password" id="password" name="password" class="form-input" 
-                       placeholder="Enter your password" required>
+                <div class="password-wrap">
+                    <input type="password" id="password" name="password" class="form-input" 
+                           placeholder="Enter your password" required>
+                    <button type="button" class="password-toggle" data-toggle-pw="password">Show</button>
+                </div>
             </div>
 
             <button type="submit" class="btn btn--primary btn--full">
@@ -86,5 +89,17 @@
         </div>
     </div>
 </section>
+
+<script>
+document.querySelectorAll('[data-toggle-pw]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        var input = document.getElementById(this.dataset.togglePw);
+        if (!input) return;
+        var isPw = input.type === 'password';
+        input.type = isPw ? 'text' : 'password';
+        this.textContent = isPw ? 'Hide' : 'Show';
+    });
+});
+</script>
 
 {% endblock %}

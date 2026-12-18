@@ -66,11 +66,12 @@
                     <th>Band</th>
                     <th>Words</th>
                     <th>Job Match</th>
+                    <th>Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for item in analyses %}
-                <tr>
+                <tr data-history-row="{{ item.id }}">
                     <td>{{ item.created_at_display }}</td>
                     <td>{{ item.filename or '-' }}</td>
                     <td>{{ item.score or 0 }}/100</td>
@@ -82,6 +83,9 @@
                         {% else %}
                             -
                         {% endif %}
+                    </td>
+                    <td>
+                        <button type="button" class="btn--danger-ghost delete-history-btn" data-delete-id="{{ item.id }}">Delete</button>
                     </td>
                 </tr>
                 {% endfor %}
@@ -127,7 +131,7 @@ document.addEventListener("DOMContentLoaded", function () {
             var rows = Array.from(table.querySelectorAll("tr"))
                 .filter(function (r) { return r.style.display !== "none"; });
             var csv = rows.map(function (r) {
-                return Array.from(r.cells).map(function (c) {
+                return Array.from(r.cells).slice(0, 6).map(function (c) {
                     return '"' + c.textContent.trim().replace(/"/g, '""') + '"';
                 }).join(",");
             }).join("\n");
@@ -145,6 +149,30 @@ document.addEventListener("DOMContentLoaded", function () {
             }
         });
     }
+
+    document.querySelectorAll(".delete-history-btn").forEach(function (btn) {
+        btn.addEventListener("click", async function () {
+            var id = this.dataset.deleteId;
+            if (!id) return;
+            this.disabled = true;
+            this.textContent = "Deleting...";
+            try {
+                var res = await fetch("/api/history/" + encodeURIComponent(id) + "/delete", { method: "POST" });
+                if (!res.ok) throw new Error("Delete failed");
+                var row = this.closest("tr");
+                if (row) row.remove();
+                if (typeof showToast === "function") {
+                    showToast("Analysis record deleted", "success");
+                }
+            } catch (err) {
+                this.disabled = false;
+                this.textContent = "Delete";
+                if (typeof showToast === "function") {
+                    showToast("Could not delete record", "error");
+                }
+            }
+        });
+    });
 });
 </script>
 {% endif %}

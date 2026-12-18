@@ -619,9 +619,16 @@
             <div class="match-hero__denom">/ 100</div>
         </div>
         <div class="match-hero__info">
-            <span class="score-band score-band--{{ jr_class }}">
-                {{ jr.experience_fit }} Fit
-            </span>
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                <span class="score-band score-band--{{ jr_class }}">
+                    {{ jr.experience_fit }} Fit
+                </span>
+                {% if jr.jd_analysis and jr.jd_analysis.experience_level and jr.jd_analysis.experience_level != 'Unspecified' %}
+                <span class="tab__badge" style="color: var(--accent-light); border-color: var(--accent-border);">
+                    Target Level: {{ jr.jd_analysis.experience_level }}
+                </span>
+                {% endif %}
+            </div>
             <p class="match-hero__feedback">{{ jr.explanation }}</p>
         </div>
     </div>
@@ -641,11 +648,11 @@
         </div>
 
         <div class="card">
-            <h3 class="card-title card-title--red">Missing Skills</h3>
+            <h3 class="card-title card-title--red">Missing Skills <span style="font-size: 0.72rem; font-weight: 500; color: var(--text-faint);">(click to add)</span></h3>
             {% if jr.missing_skills %}
             <div class="pill-wrap">
                 {% for kw in jr.missing_skills %}
-                <span class="pill pill--missing">{{ kw }}</span>
+                <button type="button" class="pill pill--missing pill--clickable missing-skill-add" data-skill-add="{{ kw }}" title="Add {{ kw }} to your resume skills">+ {{ kw }}</button>
                 {% endfor %}
             </div>
             {% else %}
@@ -1095,6 +1102,16 @@
                     e.preventDefault();
                     addSkillPill();
                 }
+            });
+
+            document.querySelectorAll('.missing-skill-add').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (!addInput) return;
+                    addInput.value = this.dataset.skillAdd || '';
+                    addSkillPill();
+                    this.disabled = true;
+                    this.style.opacity = '0.45';
+                });
             });
         })();
 
