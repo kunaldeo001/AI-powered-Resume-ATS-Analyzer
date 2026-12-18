@@ -112,9 +112,12 @@ def save_analysis(user_id: str, analysis_payload: dict):
 	payload["user_id"] = obj_id
 	payload["created_at"] = datetime.now(timezone.utc)
 
-	result = analyses.insert_one(payload)
-	payload["_id"] = result.inserted_id
-	return payload
+	try:
+		result = analyses.insert_one(payload)
+		payload["_id"] = result.inserted_id
+		return payload
+	except PyMongoError:
+		return None
 
 
 def get_user_analyses(user_id: str, limit: int = 25):
@@ -127,9 +130,12 @@ def get_user_analyses(user_id: str, limit: int = 25):
 	except Exception:
 		return []
 
-	rows = list(
-		analyses.find({"user_id": obj_id}).sort("created_at", -1).limit(limit)
-	)
+	try:
+		rows = list(
+			analyses.find({"user_id": obj_id}).sort("created_at", -1).limit(limit)
+		)
+	except PyMongoError:
+		return []
 
 	for row in rows:
 		row["id"] = str(row.get("_id"))
@@ -139,3 +145,22 @@ def get_user_analyses(user_id: str, limit: int = 25):
 		else:
 			row["created_at_display"] = "-"
 	return rows
+
+
+def delete_user_analysis(user_id: str, analysis_id: str) -> bool:
+	"""Delete a single saved analysis record owned by user_id."""
+	analyses = _analyses_collection()
+	if analyses is None:
+		return False
+
+	try:
+		user_obj_id = ObjectId(user_id)
+		analysis_obj_id = ObjectId(analysis_id)
+	except Exception:
+		return False
+
+	try:
+		res = analyses.delete_one({"_id": analysis_obj_id, "user_id": user_obj_id})
+		return res.deleted_count > 0
+	except PyMongoError:
+		return False

@@ -38,6 +38,7 @@ from app.models.db import (
     get_user_by_email,
     save_analysis,
     get_user_analyses,
+    delete_user_analysis,
     is_db_available,
 )
 
@@ -271,6 +272,20 @@ def history():
         "latest_match": matches[0] if matches else None,
     }
     return render_template("history.html", analyses=analyses, history_stats=history_stats)
+
+
+@main_bp.route("/api/history/<analysis_id>/delete", methods=["POST"])
+def api_delete_history(analysis_id: str):
+    user_id = session.get("user_id")
+    if not user_id:
+        return jsonify({"error": "Authentication required"}), 401
+    if not is_db_available():
+        return jsonify({"error": "Database is not configured"}), 503
+
+    deleted = delete_user_analysis(user_id=user_id, analysis_id=analysis_id)
+    if not deleted:
+        return jsonify({"error": "Analysis record not found"}), 404
+    return jsonify({"deleted": True, "id": analysis_id})
 
 
 @main_bp.route("/analyse", methods=["POST"])
