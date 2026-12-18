@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from google import genai
+from app.utils.helpers import clean_json_response
 
 
 def _truncate_text(text: str, limit: int = 8000) -> str:
@@ -14,18 +15,8 @@ def _truncate_text(text: str, limit: int = 8000) -> str:
     return text[:limit]
 
 
-def _clean_json_text(text: str) -> str:
-    if not text:
-        return ""
-    cleaned = text.strip()
-    if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
-        cleaned = re.sub(r"\s*```$", "", cleaned)
-    return cleaned.strip()
-
-
 def _extract_json_payload(text: str) -> dict[str, Any]:
-    cleaned = _clean_json_text(text)
+    cleaned = clean_json_response(text)
     try:
         return json.loads(cleaned)
     except Exception:
@@ -69,7 +60,7 @@ def analyse_job_description(job_description: str) -> dict[str, Any]:
     }
 
 
-def _fallback_review(job_match: dict[str, Any] | None) -> dict[str, Any]:
+def _fallback_review(job_match: dict[str, Any] | None, job_description: str = "") -> dict[str, Any]:
     job_match = job_match or {}
     match_score = int(job_match.get("match_score") or job_match.get("semantic_score") or 0)
     if match_score >= 70:
@@ -95,6 +86,7 @@ def _fallback_review(job_match: dict[str, Any] | None) -> dict[str, Any]:
             "Highlight the strongest overlapping skills near the top of the resume.",
             "Add measurable outcomes around the missing JD terms where they are genuinely accurate.",
         ],
+        "jd_analysis": analyse_job_description(job_description),
         "source": "fallback",
     }
 
@@ -108,7 +100,7 @@ def generate_jd_review(
     """Generate a structured JD review using Gemini, with a deterministic fallback."""
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
-        return _fallback_review(job_match)
+        return _fallback_review(job_match, job_description)
 
     try:
         client = genai.Client(api_key=api_key)
@@ -188,4 +180,4 @@ def generate_jd_review(
             }
             
         print("[JD Review] HF fallback failed, using basic fallback.")
-        return _fallback_review(job_match)
+        return _fallback_review(job_match, job_description)

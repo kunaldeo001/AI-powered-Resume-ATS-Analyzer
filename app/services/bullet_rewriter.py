@@ -1,17 +1,8 @@
 import os
 import json
-import re
 from google import genai
 from typing import List
-
-def _clean_json_text(text: str) -> str:
-    if not text:
-        return ""
-    cleaned = text.strip()
-    if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
-        cleaned = re.sub(r"\s*```$", "", cleaned)
-    return cleaned.strip()
+from app.utils.helpers import clean_json_response
 
 def rewrite_bullet(bullet_text: str, job_description: str = "") -> List[str]:
     """
@@ -56,7 +47,7 @@ def rewrite_bullet(bullet_text: str, job_description: str = "") -> List[str]:
         )
         
         response_text = getattr(response, "text", "") or ""
-        cleaned = _clean_json_text(response_text)
+        cleaned = clean_json_response(response_text)
         
         try:
             variations = json.loads(cleaned)

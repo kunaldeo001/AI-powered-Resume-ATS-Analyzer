@@ -1,18 +1,8 @@
 import json
 import os
-import re
 from typing import Any, Dict, List
 from google import genai
-
-
-def _clean_json_text(text: str) -> str:
-    if not text:
-        return ""
-    cleaned = text.strip()
-    if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
-        cleaned = re.sub(r"\s*```$", "", cleaned)
-    return cleaned.strip()
+from app.utils.helpers import clean_json_response
 
 
 def _fallback_questions(resume_data: Dict[str, Any], job_description: str = "") -> List[Dict[str, str]]:
@@ -115,7 +105,7 @@ def generate_interview_questions(
                     "response_mime_type": "application/json",
                 },
             )
-            cleaned = _clean_json_text(getattr(response, "text", "") or "")
+            cleaned = clean_json_response(getattr(response, "text", "") or "")
             parsed = json.loads(cleaned)
             if isinstance(parsed, list) and parsed:
                 valid = [

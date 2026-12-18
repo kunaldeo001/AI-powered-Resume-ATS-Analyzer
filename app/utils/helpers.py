@@ -346,3 +346,14 @@ def word_count(text):
     Count words in text.
     """
     return len(text.split())
+
+
+def clean_json_response(text: str) -> str:
+    """Strip markdown code-fence wrappers around JSON responses."""
+    if not text:
+        return ""
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    return cleaned.strip()
