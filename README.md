@@ -39,7 +39,7 @@
 - **Live ATS Re-Score & Version Comparison**: Edit details or apply AI rewrites inline, click **Recalculate Score** (`POST /api/rescore`), and view a **Before vs. After Edit Comparison** (`POST /api/compare-resumes`) showing exact ATS and Impact deltas live.
 - **AI Interview Prep Studio**: Generates 6 customized interview questions across **Technical**, **Project Deep-Dive**, **Behavioral**, and **Role Alignment** categories with answer strategies and live category filtering.
 - **Job Description Benchmarking & Keyword Gap Analysis**:
-  - Match score, matched vs. missing skills, and role-specific ATS adjustment
+  - Match score, target seniority detection, matched vs. missing skills (click missing skills to add them in 1 click), and role-specific ATS adjustment
   - Categorized keyword gaps (`Technical Skills`, `Soft Skills`, `Tools & Platforms`, `Domain Knowledge`) with projected score gains
   - Quick-fill sample JD presets and live word/character counters
 - **AI Bullet Rewriter & Tailored Cover Letter Studio**:
@@ -53,8 +53,8 @@
   - Non-blocking toast notifications, interactive skill search/filter, and animated progress overlay
 - **Priority Action Roadmap**: Interactive fix checklist on the results page ranking high-impact resume improvements by estimated point gain (`High`, `Medium`, `Quick Win`).
 - **User Accounts & History Insights**:
-  - Email/password authentication and **Google OAuth** backed by **MongoDB**
-  - Saved ATS history with summary KPI cards, a **Chart.js Score Progression** chart, filename search, band filter, and **CSV Export**
+  - Email/password authentication (with password visibility toggle & match validation) and **Google OAuth** backed by **MongoDB**
+  - Saved ATS history with summary KPI cards, a **Chart.js Score Progression** chart, filename search, band filter, row deletion, and **CSV Export**
 
 ---
 
@@ -222,6 +222,7 @@ Open **`http://localhost:5000`** in your browser.
 | `GET` | `/auth/callback` | Google OAuth callback handler |
 | `GET` | `/logout` | Clear session and log out |
 | `GET` | `/history` | Saved ATS score history, summary KPIs, and progression chart |
+| `POST` | `/api/history/<analysis_id>/delete` | Delete a saved analysis record owned by the signed-in user |
 | `POST` | `/analyse` | Analyze uploaded resume (`resume`) or pasted text (`resume_text`) with optional `job_description` |
 | `POST` | `/api/rewrite-bullet` | Generate 3 STAR-method AI variations for a bullet or summary |
 | `POST` | `/api/rescore` | Recalculate ATS score, breakdown, and impact metrics from edited JSON |

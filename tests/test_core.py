@@ -65,6 +65,23 @@ role_ats_scorer = _load_module("app.services.role_ats_scorer", "app/services/rol
 cache_utils = _load_module("app.utils.cache", "app/utils/cache.py")
 markdown_exporter = _load_module("app.services.markdown_exporter", "app/services/markdown_exporter.py")
 bullet_rewriter = _load_module("app.services.bullet_rewriter", "app/services/bullet_rewriter.py")
+jd_review = _load_module("app.services.jd_review", "app/services/jd_review.py")
+
+for mod_name, attrs in [
+    ("bson", {"ObjectId": lambda x: x}),
+    ("pymongo", {"MongoClient": object}),
+    ("pymongo.errors", {"DuplicateKeyError": Exception, "PyMongoError": Exception}),
+]:
+    if mod_name not in sys.modules:
+        try:
+            __import__(mod_name)
+        except ImportError:
+            stub = types.ModuleType(mod_name)
+            for k, v in attrs.items():
+                setattr(stub, k, v)
+            sys.modules[mod_name] = stub
+
+db_models = _load_module("app.models.db", "app/models/db.py")
 
 
 SAMPLE_RESUME = """
@@ -237,6 +254,29 @@ class TestCoreServices(unittest.TestCase):
         finally:
             if old_key is not None:
                 os.environ["GEMINI_API_KEY"] = old_key
+
+    def test_clean_json_response_strips_fences(self):
+        raw = '```json\n{"match_score": 85}\n```'
+        self.assertEqual(helpers.clean_json_response(raw), '{"match_score": 85}')
+
+    def test_jd_review_fallback_includes_jd_analysis(self):
+        old_key = os.environ.pop("GEMINI_API_KEY", None)
+        try:
+            jd_txt = "Required: Python and Flask.\nMinimum 4+ years of experience."
+            res = jd_review.generate_jd_review(
+                SAMPLE_RESUME,
+                jd_txt,
+                job_match={"match_score": 72, "matched_keywords": ["python"], "missing_keywords": ["aws"]},
+            )
+            self.assertEqual(res["source"], "fallback")
+            self.assertEqual(res["jd_analysis"]["experience_level"], "Mid-level")
+            self.assertTrue(len(res["jd_analysis"]["required_skills"]) >= 1)
+        finally:
+            if old_key is not None:
+                os.environ["GEMINI_API_KEY"] = old_key
+
+    def test_delete_user_analysis_safe_when_db_disabled(self):
+        self.assertFalse(db_models.delete_user_analysis("invalid", "invalid"))
 
 
 if __name__ == "__main__":
