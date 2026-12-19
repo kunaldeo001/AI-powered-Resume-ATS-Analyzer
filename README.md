@@ -48,9 +48,11 @@
 - **ATS PDF, Markdown & Structured Report Export**:
   - Stream and download a clean single-column **ATS-Optimized PDF** (`fpdf2`) with zero temporary file leaks
   - Export your edited resume as clean **Markdown (`.md`)** (`POST /api/export-markdown`), **JSON**, or print cleanly
+- **Interactive Analytics & Readability**:
+  - Theme-aware **Chart.js Radar Chart** for category strengths, **Est. Scan Time** (`~Xs`), readability score, average sentence length, and active voice ratio
 - **Cyber-Glass UI & Live Theme Switcher**:
   - Midnight Obsidian glassmorphic dark UI with **3 live color themes** (`Obsidian Violet-Cyan`, `Cyber Emerald-Teal`, `Solar Crimson-Amber`) persisted in `localStorage`
-  - Non-blocking toast notifications, interactive skill search/filter, and animated progress overlay
+  - Non-blocking toast notifications, interactive skill search/filter, add/remove skill pills, and animated progress overlay
 - **Priority Action Roadmap**: Interactive fix checklist on the results page ranking high-impact resume improvements by estimated point gain (`High`, `Medium`, `Quick Win`).
 - **User Accounts & History Insights**:
   - Email/password authentication (with password visibility toggle & match validation) and **Google OAuth** backed by **MongoDB**
@@ -224,6 +226,7 @@ Open **`http://localhost:5000`** in your browser.
 | `GET` | `/history` | Saved ATS score history, summary KPIs, and progression chart |
 | `POST` | `/api/history/<analysis_id>/delete` | Delete a saved analysis record owned by the signed-in user |
 | `POST` | `/analyse` | Analyze uploaded resume (`resume`) or pasted text (`resume_text`) with optional `job_description` |
+| `POST` | `/api/analyse-json` | Headless JSON endpoint returning ATS, impact, readability, taxonomy & roadmap |
 | `POST` | `/api/rewrite-bullet` | Generate 3 STAR-method AI variations for a bullet or summary |
 | `POST` | `/api/rescore` | Recalculate ATS score, breakdown, and impact metrics from edited JSON |
 | `POST` | `/api/compare-resumes` | Compare baseline vs. updated resume snapshots and compute score deltas |

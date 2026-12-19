@@ -278,6 +278,26 @@ class TestCoreServices(unittest.TestCase):
     def test_delete_user_analysis_safe_when_db_disabled(self):
         self.assertFalse(db_models.delete_user_analysis("invalid", "invalid"))
 
+    def test_readability_word_boundary_verbs_and_scan_time(self):
+        txt = "Enabled fast deployments and failed no checks. Built scalable APIs."
+        res = readability_scorer.score_readability(txt)
+        self.assertGreater(res["estimated_read_seconds"], 0)
+        self.assertEqual(res["word_count"], len(txt.split()))
+        # Only "built" is a real action verb here ("enabled"/"failed" should NOT match "led")
+        self.assertTrue(any("Only 1 action verbs" in f for f in res["feedback"]))
+
+    def test_industry_detector_word_boundary_no_false_match(self):
+        txt = "Coordinated society events and semester schedule."
+        res = industry_detector.detect_industry(txt)
+        # "society" / "semester" must NOT trigger Cybersecurity ("soc") or Marketing ("sem") falsely
+        self.assertEqual(res["scores"].get("Cybersecurity", 0), 0)
+        self.assertEqual(res["scores"].get("Marketing", 0), 0)
+
+    def test_readability_empty_or_short_includes_scan_time(self):
+        res = readability_scorer.score_readability("Python Flask Docker")
+        self.assertIn("estimated_read_seconds", res)
+        self.assertEqual(res["word_count"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()
