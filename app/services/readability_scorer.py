@@ -26,11 +26,14 @@ def score_readability(text: str) -> dict:
     words = text.split()
 
     if not sentences:
+        wc_empty = len(words)
         return {
             "score": 50,
             "grade": "Unknown",
             "avg_sentence_length": 0,
             "active_voice_pct": 0,
+            "estimated_read_seconds": max(5, round(wc_empty / 3.5)) if wc_empty else 0,
+            "word_count": wc_empty,
             "feedback": ["Could not analyse readability."],
         }
 
@@ -54,9 +57,12 @@ def score_readability(text: str) -> dict:
             f"Good sentence length (avg {avg_len} words)."
         )
 
-    # 2. Action verb usage
+    # 2. Action verb usage (word-boundary match so "led" doesn't match "enabled")
     text_lower = text.lower()
-    found_verbs = [v for v in ACTION_VERBS if v in text_lower]
+    found_verbs = [
+        v for v in ACTION_VERBS
+        if re.search(rf'\b{re.escape(v)}\b', text_lower)
+    ]
 
     if len(found_verbs) < 4:
         feedback.append(
@@ -144,10 +150,14 @@ def score_readability(text: str) -> dict:
     else:
         grade = "Needs Work"
 
+    estimated_read_seconds = max(5, round(wc / 3.5)) if wc else 0
+
     return {
         "score": score,
         "grade": grade,
         "avg_sentence_length": avg_len,
         "active_voice_pct": active_pct,
+        "estimated_read_seconds": estimated_read_seconds,
+        "word_count": wc,
         "feedback": feedback,
     }

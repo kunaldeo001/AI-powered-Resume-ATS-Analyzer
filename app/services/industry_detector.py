@@ -2,6 +2,7 @@
 Detects the target industry/role from resume text.
 Uses keyword frequency - no hardcoded names.
 """
+import re
 
 
 
@@ -125,7 +126,7 @@ def detect_industry(text: str) -> dict:
             continue
         count = sum(
             1 for term in profile["terms"]
-            if term in text_lower
+            if re.search(rf'(?<!\w){re.escape(term)}(?!\w)', text_lower)
         )
         scores[industry] = count * profile["weight"]
 
