@@ -3672,3 +3672,30 @@ body {
     margin-top: 0.3rem;
     min-height: 1.1em;
 }
+
+.pill--skill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.skill-pill-remove {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+    opacity: 0.45;
+    transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.pill--skill:hover .skill-pill-remove {
+    opacity: 1;
+    color: var(--red);
+}
+
+@media print {
+    .skill-pill-remove { display: none !important; }
+}

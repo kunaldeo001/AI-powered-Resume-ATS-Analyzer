@@ -179,6 +179,15 @@
                     {{ readability_result.active_voice_pct }}%
                 </div>
             </div>
+
+            {% if readability_result.estimated_read_seconds is defined %}
+            <div class="metric-card">
+                <div class="metric-card__label">Est. Scan Time</div>
+                <div class="metric-card__value text-accent">
+                    ~{{ readability_result.estimated_read_seconds }}s
+                </div>
+            </div>
+            {% endif %}
         </div>
 
     </div>
@@ -428,7 +437,7 @@
         </div>
         <div class="pill-wrap" id="skillsPillWrap">
             {% for s in extracted_skills %}
-            <span class="pill pill--skill">{{ s }}</span>
+            <span class="pill pill--skill"><span class="skill-pill-label">{{ s }}</span><button type="button" class="skill-pill-remove" aria-label="Remove {{ s }}" title="Remove skill">×</button></span>
             {% endfor %}
         </div>
         {% else %}
@@ -1047,7 +1056,12 @@
             }
         });
 
-        // Skills filter & copy
+        function getSkillText(pill) {
+            var labelEl = pill.querySelector('.skill-pill-label');
+            return (labelEl ? labelEl.textContent : pill.textContent).trim();
+        }
+
+        // Skills filter, remove & copy
         (function () {
             var filterInput = document.getElementById('skillsFilter');
             var wrap = document.getElementById('skillsPillWrap');
@@ -1056,15 +1070,27 @@
                 filterInput.addEventListener('input', function () {
                     var q = this.value.trim().toLowerCase();
                     wrap.querySelectorAll('.pill--skill').forEach(function (pill) {
-                        var match = pill.textContent.toLowerCase().includes(q);
+                        var match = getSkillText(pill).toLowerCase().includes(q);
                         pill.classList.toggle('pill--hidden', !match);
                     });
+                });
+            }
+            if (wrap) {
+                wrap.addEventListener('click', function (e) {
+                    var rmBtn = e.target.closest('.skill-pill-remove');
+                    if (!rmBtn) return;
+                    var pill = rmBtn.closest('.pill--skill');
+                    if (pill) {
+                        var name = getSkillText(pill);
+                        pill.remove();
+                        showToast('Removed "' + name + '" — click Recalculate Score to update', 'success');
+                    }
                 });
             }
             if (copyBtn && wrap) {
                 copyBtn.addEventListener('click', function () {
                     var skills = Array.from(wrap.querySelectorAll('.pill--skill:not(.pill--hidden)'))
-                        .map(function (p) { return p.textContent.trim(); });
+                        .map(getSkillText).filter(Boolean);
                     if (navigator.clipboard && skills.length) {
                         navigator.clipboard.writeText(skills.join(', '));
                         showToast('Copied ' + skills.length + ' skills to clipboard', 'success');
@@ -1079,16 +1105,26 @@
                 var val = addInput.value.trim();
                 if (!val) return;
                 var exists = Array.from(wrap.querySelectorAll('.pill--skill'))
-                    .some(function (p) { return p.textContent.trim().toLowerCase() === val.toLowerCase(); });
+                    .some(function (p) { return getSkillText(p).toLowerCase() === val.toLowerCase(); });
                 if (exists) {
                     showToast('Skill "' + val + '" is already listed', 'error');
                     return;
                 }
                 var pill = document.createElement('span');
                 pill.className = 'pill pill--skill';
-                pill.textContent = val;
+                var labelSpan = document.createElement('span');
+                labelSpan.className = 'skill-pill-label';
+                labelSpan.textContent = val;
+                var rmBtn = document.createElement('button');
+                rmBtn.type = 'button';
+                rmBtn.className = 'skill-pill-remove';
+                rmBtn.setAttribute('aria-label', 'Remove ' + val);
+                rmBtn.title = 'Remove skill';
+                rmBtn.textContent = '×';
+                pill.appendChild(labelSpan);
+                pill.appendChild(rmBtn);
                 if (typeof isEditing !== 'undefined' && isEditing) {
-                    pill.contentEditable = "true";
+                    labelSpan.contentEditable = "true";
                 }
                 wrap.appendChild(pill);
                 var emptyMsg = document.getElementById('emptySkillsMsg');
@@ -1276,9 +1312,7 @@
             }
 
             const skillEls = document.querySelectorAll('#skillsPillWrap .pill--skill');
-            if (skillEls.length) {
-                resumeData.skills = Array.from(skillEls).map(el => el.textContent.trim()).filter(Boolean);
-            }
+            resumeData.skills = Array.from(skillEls).map(getSkillText).filter(Boolean);
 
             return {
                 ...resumeData,
@@ -1535,7 +1569,7 @@
         function toggleEditMode() {
             isEditing = !isEditing;
             const btn = document.getElementById('editToggleBtn');
-            const editableElements = document.querySelectorAll('.contact-card__value, #summaryText, .timeline-card__title, .timeline-card__sub, .timeline-card__location, .timeline-card__date, .bullet-text, .pill--skill');
+            const editableElements = document.querySelectorAll('.contact-card__value, #summaryText, .timeline-card__title, .timeline-card__sub, .timeline-card__location, .timeline-card__date, .bullet-text, .skill-pill-label');
 
             if (isEditing) {
                 btn.textContent = 'Finish editing';
