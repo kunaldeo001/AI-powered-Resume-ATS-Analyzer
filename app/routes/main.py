@@ -223,7 +223,7 @@ def signup():
 @main_bp.route("/signin", methods=["GET", "POST"])
 def signin():
     if request.method == "GET":
-        return render_template("signin.html")
+        return render_template("signin.html", error=request.args.get("error"))
 
     if not is_db_available():
         return render_template(
@@ -675,3 +675,69 @@ def api_compare_resumes():
 
     comparison = compare_resume_versions(data["baseline"], data["updated"])
     return jsonify(comparison)
+
+
+@main_bp.route("/api/analyse-json", methods=["POST"])
+def api_analyse_json():
+    """Programmatic JSON API for ATS, impact, readability, formatting, and roadmap scoring."""
+    data = request.get_json()
+    if not data or not str(data.get("resume_text", "")).strip():
+        return jsonify({"error": "Missing 'resume_text' field"}), 400
+
+    resume_text = str(data.get("resume_text", "")).strip()
+    if len(resume_text) < 50:
+        return jsonify({"error": "Resume text must be at least 50 characters."}), 400
+
+    job_description = str(data.get("job_description", "") or "").strip()
+    entities_result = extract_entities(resume_text)
+    extracted_skills = extract_skills_from_keywords(entities_result.get("skills", []))
+    work_experience = entities_result.get("experience") or extract_work_experience(resume_text)
+    education = entities_result.get("education") or extract_education(resume_text)
+    name = entities_result.get("name") or extract_name_fallback(resume_text)
+
+    ats_entities = {
+        "name": name,
+        "email": entities_result.get("email", ""),
+        "phone": entities_result.get("phone", ""),
+        "skills": extracted_skills,
+        "experience": work_experience,
+        "education": education,
+    }
+    ats_result = calculate_ats_score(resume_text, entities=ats_entities)
+    score = ats_result.get("score", 0)
+    score_band, score_class = _score_band_and_class(score)
+    breakdown_display = _humanize_breakdown(ats_result.get("breakdown", {}))
+    wc = len(resume_text.split())
+
+    formatting_result = score_formatting(resume_text)
+    readability_result = score_readability(resume_text)
+    industry_result = detect_industry(resume_text)
+    impact_result = analyze_impact(resume_text)
+    skill_taxonomy = categorize_skills(extracted_skills)
+    role_ats = (
+        score_role_specific_ats(resume_text, job_description, base_ats_score=score)
+        if job_description
+        else None
+    )
+    roadmap = generate_priority_roadmap(
+        breakdown=breakdown_display,
+        impact_result=impact_result,
+        readability_result=readability_result,
+        word_count=wc,
+    )
+
+    return jsonify({
+        "score": score,
+        "score_band": score_band,
+        "score_class": score_class,
+        "word_count": wc,
+        "breakdown": breakdown_display,
+        "skills": extracted_skills,
+        "skill_taxonomy": skill_taxonomy,
+        "impact": impact_result,
+        "readability": readability_result,
+        "formatting": formatting_result,
+        "industry": industry_result,
+        "role_ats": role_ats,
+        "priority_roadmap": roadmap,
+    })
