@@ -19,19 +19,30 @@ def init_oauth(app):
         }
     )
 
+def _is_google_oauth_configured() -> bool:
+    return bool(os.getenv("GOOGLE_CLIENT_ID", "").strip() and os.getenv("GOOGLE_CLIENT_SECRET", "").strip())
+
+
 @auth_bp.route('/login/google')
 def login_google():
+    if not _is_google_oauth_configured():
+        return redirect(url_for('main.signin', error="Google OAuth is not configured on this server."))
     redirect_uri = url_for('auth.auth_callback', _external=True)
     return oauth.google.authorize_redirect(redirect_uri)
 
 @auth_bp.route('/callback')
 def auth_callback():
-    token = oauth.google.authorize_access_token()
-    user_info = token.get('userinfo')
-    
-    if not user_info:
-        user_info = oauth.google.userinfo()
-        
+    if not _is_google_oauth_configured():
+        return redirect(url_for('main.signin', error="Google OAuth is not configured on this server."))
+
+    try:
+        token = oauth.google.authorize_access_token()
+        user_info = token.get('userinfo')
+        if not user_info:
+            user_info = oauth.google.userinfo()
+    except Exception:
+        return redirect(url_for('main.signin', error="Google sign-in failed. Please try again."))
+
     if not user_info:
         return redirect(url_for('main.signin', error="Failed to fetch user info from Google."))
         
